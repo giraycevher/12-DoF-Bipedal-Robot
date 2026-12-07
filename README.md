@@ -14,7 +14,7 @@
 
 The central design idea is simple:
 
-> **Do the heavy math offline. Keep the real-time loop tiny.**
+> **Do the heavy math offline. Keep the real-time loop  tiny.**
 
 Walking trajectories are computed ahead of time (ZMP preview control). A lightweight online loop (LQR stabilizer + DCM push recovery) only has to correct *errors*, which is cheap enough for a microcontroller.
 
