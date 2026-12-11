@@ -3,7 +3,7 @@
 **ZMP Preview Control · DCM Push Recovery · LQR Stabilization · Rough-Terrain Walking · MuJoCo**
 
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue)
-![Tests](https://github.com/giraycevher/GO2B-12-DoF-Bipedal-Robot/actions/workflows/python-package.yml/badge.svg)
+![Tests](https://github.com/giraycevher/12-DoF-Bipedal-Robot/actions/workflows/python-package.yml/badge.svg)
 ![Simulator](https://img.shields.io/badge/simulator-MuJoCo-orange)
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Paper](https://img.shields.io/badge/paper-UMTIK%202026-lightgrey)
@@ -203,8 +203,8 @@ Every script finds `robot_walk.xml` and its packages on its own, so you can run 
 Python 3.10 or newer is required (current MuJoCo releases do not support 3.9).
 
 ```bash
-git clone https://github.com/giraycevher/GO2B-12-DoF-Bipedal-Robot.git
-cd GO2B-12-DoF-Bipedal-Robot
+git clone https://github.com/giraycevher/12-DoF-Bipedal-Robot.git
+cd 12-DoF-Bipedal-Robot
 pip install -r requirements.txt
 ```
 
