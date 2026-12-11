@@ -382,7 +382,7 @@ def main():
             # --- video frame ---
             if recorder is not None and robot.time >= next_frame:
                 next_frame += frame_dt
-                recorder.capture(robot.data)
+                recorder.follow(robot.data)
                 if sim.push.viz == "arrow" and arrow_alpha > 0:
                     draw_push(recorder.scene, robot, sim.push.axis, sim.push.force,
                               arrow_alpha, reset=False)

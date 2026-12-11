@@ -410,7 +410,7 @@ def main(argv=None):
 
             if recorder is not None and robot.time >= next_frame:
                 next_frame += 1.0 / max(1, args.fps)
-                recorder.capture(robot.data)
+                recorder.follow(robot.data)
                 if arrow_alpha > 0:
                     draw_push(recorder.scene, robot, args.push_axis, args.push,
                               arrow_alpha, reset=False)

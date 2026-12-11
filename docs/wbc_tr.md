@@ -462,8 +462,8 @@ sınırına (200) takılmaz.
   öngören bir adım kaydırıcı denendi; sonuçları tutarlı biçimde iyileştirmediği
   için bu PR'a eklenmedi. `--dcm` seçeneği mevcut `DCMRecovery` sınıfını
   kullanır.
-- **Görüntüleyici ve video kaydı** bu sürümde yalnızca kod olarak eklendi;
-  testler `--headless` modda çalıştırıldı.
+- **Görüntüleyici penceresi** denenmedi; testler ve video kaydı (`--record`)
+  `--headless` modda çalıştırıldı.
 
 ### 9.2 Sonraki adımlar
 

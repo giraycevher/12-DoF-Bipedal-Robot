@@ -500,6 +500,18 @@ class VideoRecorder:
         else:
             self.renderer.update_scene(data, camera)
 
+    def follow(self, data, distance=0.75, azimuth=130.0, elevation=-18.0, height=0.10):
+        """Capture with a camera that follows the torso (recording only), the
+        same framing main_terrain.py uses. Without it the default free camera
+        sits far away and the robot is only a few pixels tall."""
+        if getattr(self, "_follow_cam", None) is None:
+            self._follow_cam = mujoco.MjvCamera()
+            self._follow_cam.distance = distance
+            self._follow_cam.azimuth = azimuth
+            self._follow_cam.elevation = elevation
+        self._follow_cam.lookat[:] = [data.qpos[0], data.qpos[1], height]
+        self.renderer.update_scene(data, self._follow_cam)
+
     def write(self):
         frame = self.renderer.render()
         if self.kind == "imageio":
