@@ -33,14 +33,15 @@ Walking trajectories are computed ahead of time (ZMP preview control). A lightwe
 7. [Usage](#usage)
 8. [Simulation results](#simulation-results)
 9. [Rough-terrain walking](#rough-terrain-walking)
-10. [Hardware platform](#hardware-platform)
-11. [Limitations](#limitations)
-12. [Roadmap](#roadmap)
-13. [Troubleshooting](#troubleshooting)
-14. [Contributing](#contributing)
-15. [Citation](#citation)
-16. [References](#references)
-17. [License](#license)
+10. [Whole-body control (WBC)](#whole-body-control-wbc)
+11. [Hardware platform](#hardware-platform)
+12. [Limitations](#limitations)
+13. [Roadmap](#roadmap)
+14. [Troubleshooting](#troubleshooting)
+15. [Contributing](#contributing)
+16. [Citation](#citation)
+17. [References](#references)
+18. [License](#license)
 
 ---
 
@@ -88,7 +89,8 @@ discussion, was written by Giray Cevher Eser.
 - **Modular design.** Controllers, planner and kinematics are separate packages. By design, only `sim/mujoco_interface.py` (plus the viewer and logging glue in `main.py`) touches MuJoCo, so the control code can later be ported to firmware.
 - **Built-in experiment tooling.** Push tests with visualization (arrow or real ball impact), video recording, telemetry plots, CSV traces and a JSON metadata file for every run.
 - **Rough-terrain walking.** `main_terrain.py` walks the robot over procedurally generated, forest-floor-like ground (soil undulations, roots, stones, pits) with terrain-aware swing trajectories, slope-adapted foot orientation, early-touchdown detection and an ankle balance loop. See [Rough-terrain walking](#rough-terrain-walking).
-- **Tested.** 44 automated tests (IK/FK, preview control, terrain, kinematic dry run, short simulations) run on every push via GitHub Actions.
+- **Whole-body control (WBC).** `main_wbc.py` drives the 12 motors with **torques** from a whole-body quadratic program (task-space inverse dynamics, contact forces, friction cones, torque limits) solved at 1 kHz by a small built-in ADMM solver. The *true* CoM follows the plan within about 7 mm RMS. See [Whole-body control](#whole-body-control-wbc).
+- **Tested.** 56 automated tests (IK/FK, preview control, terrain, QP solver, whole-body control, kinematic dry run, short simulations) run on every push via GitHub Actions.
 
 ---
 
@@ -165,6 +167,7 @@ flowchart LR
 ```
 ├── main.py                            # Flat-ground walking: main loop and command-line interface
 ├── main_terrain.py                    # Rough-terrain walking: main loop and command-line interface
+├── main_wbc.py                        # Whole-body (torque) control walking: main loop and CLI
 ├── robot_walk.xml                     # MuJoCo robot model (full CAD meshes, 2.99 kg)
 ├── requirements.txt                   # Python dependencies
 ├── pytest.ini                         # Test configuration
@@ -172,6 +175,8 @@ flowchart LR
 ├── kinematics/leg_ik.py               # Analytical inverse and forward kinematics
 ├── controllers/preview_controller.py  # LIPM and DARE preview controller
 ├── controllers/push_recovery.py       # DCM capture-point logic and stabilization
+├── controllers/wbc.py                 # Whole-body controller: tasks, constraints, DCM CoM law
+├── controllers/qp_solver.py           # Small dense ADMM quadratic-program solver
 ├── planners/step_planner.py           # Flat-ground footsteps and swing legs
 ├── planners/terrain_planner.py        # Terrain-aware footsteps, swing legs and ankle balance
 ├── sim/mujoco_interface.py            # MuJoCo wrapper (robot, sensors, video recorder, push visualization)
@@ -180,7 +185,7 @@ flowchart LR
 ├── tools/build_model.py               # Utility to fix CAD-exported XML files
 ├── tools/run_terrain_tests.py         # Batch of terrain experiments -> results table
 ├── tests/                             # Automated tests (pytest)
-├── docs/                              # Methods note and code guide (PDF)
+├── docs/                              # Methods notes, code guide (PDF), WBC derivations (wbc_tr.md)
 └── assets/                            # STL meshes for the model, images and media
 ```
 
@@ -195,6 +200,7 @@ Every script finds `robot_walk.xml` and its packages on its own, so you can run 
 5. `controllers/push_recovery.py` — the DCM logic.
 6. `main.py` — how everything is stitched into one loop.
 7. `planners/terrain_planner.py` and `main_terrain.py` — the rough-terrain extension.
+8. `controllers/wbc.py` and `main_wbc.py` — the whole-body (torque) controller.
 
 ---
 
@@ -392,6 +398,66 @@ The first version was tested with placeholder box meshes and appeared to work; w
 
 ---
 
+## Whole-Body Control (WBC)
+
+`main.py` turns the planned CoM path into joint angles with inverse kinematics and lets position servos track them. That treats the hip as the CoM and never asks which torques or ground forces are needed. `main_wbc.py` removes both assumptions: every millisecond it solves one quadratic program over the full rigid-body dynamics and sends the resulting **joint torques** to the motors.
+
+![WBC result](assets/wbc_result.png)
+
+*20 steps of 4 cm at 0.45 s per step. The measured curves are the robot's true centre of mass, not the hip.*
+
+### What the QP solves
+
+Decision variables: joint and base accelerations `qdd` (18) and a 3-D force at each of the 4 sole corners of every foot on the ground (12 or 24).
+
+| Part | Meaning |
+| --- | --- |
+| CoM task | true CoM acceleration from a DCM law whose ZMP is clamped to the support polygon |
+| Torso task | keep the torso upright |
+| Swing-foot tasks | follow the swing trajectory (position + orientation) |
+| Posture task | stay close to the IK joint angles (low weight) |
+| Floating-base dynamics | `M_u qdd + h_u = J_uᵀ f` (only contact forces move the base) |
+| Stance feet | zero acceleration |
+| Friction | 4-sided pyramid, μ = 0.7, `f_z ≥ 0` |
+| Torque limits | `τ = M_a qdd + h_a − J_aᵀ f` within 95 % of each motor's range |
+
+The QP (30 or 42 variables) is solved by `controllers/qp_solver.py`, a warm-started dense ADMM solver in the style of OSQP (numpy + scipy only), in about 1–2 ms. A step-by-step derivation with numeric examples, in Turkish, is in [`docs/wbc_tr.md`](docs/wbc_tr.md).
+
+### Running it
+
+```bash
+python main_wbc.py                          # viewer window
+python main_wbc.py --headless               # no window; summary + plot (walk_wbc.png)
+python main_wbc.py --headless --stand       # stand still under torque control
+python main_wbc.py --headless --step-len 0.06
+python main_wbc.py --headless --push 5      # 5 N lateral push at t = 6 s for 0.1 s
+python main_wbc.py --record wbc.mp4
+```
+
+Other options: `--steps`, `--step-time`, `--push-axis lat|fwd`, `--push-time`, `--push-viz arrow|ball|none`, `--dcm`, `--com-kp`, `--time`, `--dump run.npz`, `--quiet`. All gains and weights are in `WBCConfig` in `config/parameters.py`.
+
+### Results
+
+All runs headless with MuJoCo 4.1.0 and 1 kHz control.
+
+| Scenario | Outcome | True-CoM tracking error (RMS / max) | Peak torque use |
+| --- | --- | --- | --- |
+| Standing, 6 s (`--stand`) | stayed up | 0.9 / 1.8 mm | 6 % |
+| 20 × 4 cm steps, 0.45 s/step | walked 0.76 m | 6.7 / 12.6 mm | 40 % |
+| 20 × 6 cm steps (`--step-len 0.06`) | walked 1.14 m | 7.3 / 12.6 mm | 39 % |
+| 5 N × 0.1 s lateral push at t = 6 s | kept walking | 10.4 / 35.8 mm | 40 % |
+| 5 N × 0.1 s forward push at t = 6 s | kept walking | 8.0 / 12.7 mm | 40 % |
+| 10 N × 0.1 s lateral push at t = 6 s | fell | — | 100 % |
+
+### Limitations of the whole-body controller
+
+- **Weaker push recovery than `main.py`.** In the same test the IK walker survived a +25 N lateral push, while the WBC falls at 10 N in most trials. The cause was measured: the step planner has no double-support phase, so when support switches the CoM is about 78 mm sideways from the new stance foot, whose sole is only ±46 mm wide. The ankle (ZMP shift) then has almost no margin left.
+- **Footstep adjustment does not help yet.** `--dcm` uses the existing `DCMRecovery` footstep correction; in these tests it did not change the outcome of the larger pushes.
+- **Viewer and video recording** are wired in but were only exercised in headless runs during development.
+- **Flat ground only**, MuJoCo only, ideal torque sources (no motor dynamics).
+
+---
+
 ## Hardware Platform
 
 The simulation was developed alongside a physical 12-DoF prototype. The planned hardware stack:
@@ -438,7 +504,8 @@ Being explicit about what this project does *not* (yet) show:
 - [ ] Realistic actuator model (lag, saturation, backlash, communication delay)
 - [ ] Sensor models and state estimation (IMU noise, FSR-based ZMP)
 - [ ] Processor-in-the-loop test on a real Teensy 4.1
-- [ ] Whole-body control (WBC) extension
+- [x] Whole-body control (WBC): torque-level task-space inverse dynamics QP at 1 kHz (flat ground)
+- [ ] WBC push recovery: double-support phase, angular-momentum (hip strategy) task, soft contact constraints
 - [ ] Firmware release and hardware sim-to-real validation
 
 ---
