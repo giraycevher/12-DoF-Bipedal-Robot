@@ -199,6 +199,166 @@ class MujocoRobot:
             return d.subtree_com[self.torso_id].copy()
         return com
 
+    # ------------------------------------------------------------------
+    #  Whole-body control helpers (used by main_wbc.py / controllers/wbc.py)
+    #
+    #  The whole-body controller needs the rigid-body dynamics of the robot
+    #  (mass matrix M, bias forces h, Jacobians J and their time derivatives)
+    #  restricted to the robot's own 18 velocity coordinates:
+    #      6 floating-base DoF (torso free joint) + 12 joints.
+    #  The parked push ball has its own free joint; it is left out.
+    # ------------------------------------------------------------------
+    def setup_whole_body(self):
+        """Prepare index arrays used by the whole-body controller. Call once."""
+        jid = int(self.model.body_jntadr[self.torso_id])      # torso free joint
+        base = int(self.model.jnt_dofadr[jid])
+        joint_dofs = [int(self.model.jnt_dofadr[self._id(mujoco.mjtObj.mjOBJ_JOINT, n)])
+                      for n in self.cfg.joint_order]
+        #: velocity indices of the robot: [6 base DoF, 12 joints in joint_order]
+        self.dof_idx = np.array(list(range(base, base + 6)) + joint_dofs)
+        self.nv_robot = len(self.dof_idx)
+        self.foot_ids = tuple(self._body_id(b) for b in self.cfg.foot_bodies)
+        self.ankle_jids = (self._id(mujoco.mjtObj.mjOBJ_JOINT, self.cfg.joint_order[5]),
+                           self._id(mujoco.mjtObj.mjOBJ_JOINT, self.cfg.joint_order[11]))
+        # bodies that belong to the robot (for the CoM Jacobian)
+        self._robot_bodies = [b for b in range(1, self.model.nbody)
+                              if self.model.body_rootid[b] == self.torso_id
+                              and self.model.body_mass[b] > 0.0]
+        self._jp = np.zeros((3, self.model.nv))
+        self._jr = np.zeros((3, self.model.nv))
+        self._M = np.zeros((self.model.nv, self.model.nv))
+
+    def set_torque_mode(self):
+        """Turn every position servo into a pure torque motor.
+
+        A MuJoCo <position> actuator produces
+            tau = kp * (ctrl - q) - kv * qdot.
+        Setting gain = 1 and bias = 0 turns it into tau = ctrl, i.e. the
+        controller now commands joint TORQUES directly. The torque limits
+        (forcerange in the XML) are kept and used as the new ctrl range.
+        """
+        m = self.model
+        for a in self.ctrl_idx:
+            m.actuator_gaintype[a] = mujoco.mjtGain.mjGAIN_FIXED
+            m.actuator_biastype[a] = mujoco.mjtBias.mjBIAS_NONE
+            m.actuator_gainprm[a, :] = 0.0
+            m.actuator_gainprm[a, 0] = 1.0
+            m.actuator_biasprm[a, :] = 0.0
+            m.actuator_ctrllimited[a] = 1
+            m.actuator_ctrlrange[a] = m.actuator_forcerange[a]
+        self.torque_limits = m.actuator_forcerange[self.ctrl_idx].copy()   # (12, 2)
+
+    def send_torque(self, tau12):
+        """Command 12 joint torques [Nm], in cfg.joint_order (torque mode)."""
+        self.data.ctrl[self.ctrl_idx] = tau12
+
+    @property
+    def q_joints(self) -> np.ndarray:
+        return self.data.qpos[self.qadr].copy()
+
+    @property
+    def v_robot(self) -> np.ndarray:
+        """Robot velocity vector (18): base velocity (MuJoCo convention:
+        linear velocity in the world frame, angular velocity in the torso
+        frame) followed by the 12 joint rates."""
+        return self.data.qvel[self.dof_idx].copy()
+
+    def mass_matrix(self) -> np.ndarray:
+        """Joint-space inertia matrix M(q), 18 x 18 (armature included)."""
+        if hasattr(self.data, "qM"):          # MuJoCo 2.x / 3.x
+            mujoco.mj_fullM(self.model, self._M, self.data.qM)
+        else:                                 # MuJoCo 4.x: mj_fullM(m, d, dst)
+            mujoco.mj_fullM(self.model, self.data, self._M)
+        return self._M[np.ix_(self.dof_idx, self.dof_idx)].copy()
+
+    def bias_forces(self) -> np.ndarray:
+        """h(q, v) = Coriolis/centrifugal + gravity - passive (joint damping).
+
+        The equation of motion is   M qdd + h = S^T tau + J_c^T f.
+        MuJoCo's qfrc_bias holds Coriolis + gravity; qfrc_passive holds the
+        joint damping/spring forces, which act on the robot like an extra
+        applied force, so they are subtracted here."""
+        h = self.data.qfrc_bias - self.data.qfrc_passive
+        return h[self.dof_idx].copy()
+
+    def point_jacobian(self, body_id: int, point_w):
+        """Translational and rotational Jacobians (3 x 18 each) of a point
+        fixed to `body_id`, plus their time derivatives times v
+        (the 'drift' terms Jdot*v), all in the world frame."""
+        p = np.asarray(point_w, float).reshape(3)
+        mujoco.mj_jac(self.model, self.data, self._jp, self._jr, p, body_id)
+        Jp = self._jp[:, self.dof_idx].copy()
+        Jr = self._jr[:, self.dof_idx].copy()
+        mujoco.mj_jacDot(self.model, self.data, self._jp, self._jr, p, body_id)
+        v = self.data.qvel[self.dof_idx]
+        dJp_v = self._jp[:, self.dof_idx] @ v
+        dJr_v = self._jr[:, self.dof_idx] @ v
+        return Jp, Jr, dJp_v, dJr_v
+
+    def com_jacobian(self):
+        """Whole-body CoM position, velocity, Jacobian (3 x 18) and drift.
+
+        c = (1/m) sum_i m_i p_i            (p_i = CoM of body i)
+        J_c = (1/m) sum_i m_i J_i          (J_i = Jacobian of p_i)
+        Jdot_c v = (1/m) sum_i m_i Jdot_i v
+        """
+        m = self.model
+        mass = 0.0
+        Jc = np.zeros((3, self.nv_robot))
+        dJc_v = np.zeros(3)
+        v = self.data.qvel[self.dof_idx]
+        for b in self._robot_bodies:
+            mb = float(m.body_mass[b])
+            p = self.data.xipos[b]
+            mujoco.mj_jac(m, self.data, self._jp, self._jr, p, b)
+            Jc += mb * self._jp[:, self.dof_idx]
+            mujoco.mj_jacDot(m, self.data, self._jp, self._jr, p, b)
+            dJc_v += mb * (self._jp[:, self.dof_idx] @ v)
+            mass += mb
+        Jc /= mass
+        dJc_v /= mass
+        com = self.data.subtree_com[self.torso_id].copy()
+        return com, Jc @ v, Jc, dJc_v
+
+    def body_pose(self, body_id: int):
+        """World position and rotation matrix of a body frame."""
+        return (self.data.xpos[body_id].copy(),
+                self.data.xmat[body_id].reshape(3, 3).copy())
+
+    def ankle_point(self, side: int) -> np.ndarray:
+        """World position of the ankle-roll axis anchor of foot `side`
+        (0 = A/left, 1 = B/right)."""
+        return self.data.xanchor[self.ankle_jids[side]].copy()
+
+    def sole_corners_local(self, side: int, tol: float = 0.003) -> np.ndarray:
+        """Four sole corners of a foot, in the FOOT BODY frame (4 x 3).
+
+        Computed from the collision mesh in the current pose (call it while
+        the soles are level): the lowest vertices form the sole, and their
+        bounding rectangle gives the four corners.
+        """
+        foot = self.foot_ids[side]
+        pts = []
+        for gi in range(self.model.ngeom):
+            if self.model.geom_bodyid[gi] != foot:
+                continue
+            if self.model.geom_contype[gi] == 0 and self.model.geom_conaffinity[gi] == 0:
+                continue
+            if self.model.geom_type[gi] != mujoco.mjtGeom.mjGEOM_MESH:
+                continue
+            mid = self.model.geom_dataid[gi]
+            a, n = self.model.mesh_vertadr[mid], self.model.mesh_vertnum[mid]
+            gR = self.data.geom_xmat[gi].reshape(3, 3)
+            pts.append(self.model.mesh_vert[a:a + n] @ gR.T + self.data.geom_xpos[gi])
+        P = np.vstack(pts)
+        sole = P[P[:, 2] < P[:, 2].min() + tol]
+        x0, x1 = sole[:, 0].min(), sole[:, 0].max()
+        y0, y1 = sole[:, 1].min(), sole[:, 1].max()
+        z = sole[:, 2].min()
+        corners_w = np.array([[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]])
+        pf, Rf = self.body_pose(foot)
+        return (corners_w - pf) @ Rf          # each row: Rf^T (p - pf)
+
     def set_pose(self, torso_pos, q_a, q_b):
         # Start from the model's default qpos (model.qpos0), not all-zero:
         # zeroing the whole array would also teleport any other free body
@@ -224,6 +384,17 @@ class MujocoRobot:
 
     def step(self):
         mujoco.mj_step(self.model, self.data)
+
+    def step_begin(self):
+        """First half of a simulation step: positions, velocities, mass
+        matrix, bias forces and Jacobians are computed for the CURRENT state,
+        so a controller can read them before choosing the torques.
+        Must be followed by step_end()."""
+        mujoco.mj_step1(self.model, self.data)
+
+    def step_end(self):
+        """Second half of a simulation step: apply ctrl and integrate."""
+        mujoco.mj_step2(self.model, self.data)
 
     def clear_push(self):
         self.data.xfrc_applied[self.torso_id, :] = 0.0

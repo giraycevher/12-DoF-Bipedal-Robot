@@ -261,3 +261,55 @@ class SimConfig:
     dcm: DCMConfig = field(default_factory=DCMConfig)
     push: PushConfig = field(default_factory=PushConfig)
     ankle: AnkleFeedbackConfig = field(default_factory=AnkleFeedbackConfig)
+
+
+@dataclass
+class WBCConfig:
+    """Whole-body controller (controllers/wbc.py, main_wbc.py).
+
+    Gains are task-space PD gains [1/s^2, 1/s]; weights set how much each
+    task matters when they cannot all be met. The natural frequency of a
+    PD task is sqrt(kp) rad/s, e.g. com_kp = 100 -> 10 rad/s (1.6 Hz),
+    and kd = 2 sqrt(kp) gives critical damping."""
+    # --- CoM task (tracks the ZMP preview plan with the TRUE whole-body CoM)
+    com_kp: float = 100.0
+    com_kd: float = 20.0
+    w_com: float = 100.0
+    com_z_weight: float = 1.0        # relative weight of the vertical CoM row
+    zmp_fwd_offset: float = 0.0      # shift the CoM/ZMP plan forward [m] (0 = sole centre)
+    # "dcm": DCM feedback with the ZMP clamped to the support polygon (default,
+    # robust to pushes); "pd": plain PD around the planned CoM trajectory
+    com_mode: str = "dcm"
+    dcm_k: float = 10.0              # DCM error decay rate k [1/s]  (e_dot = -k e)
+    dcm_com_kp: float = 4.0          # weak CoM position pull [1/s^2]
+    zmp_margin: float = 0.008        # keep the commanded ZMP this far inside the foot [m]
+    # --- torso orientation task
+    torso_kp: float = 200.0
+    torso_kd: float = 28.0
+    w_torso: float = 30.0
+    # --- swing foot task
+    foot_kp: float = 400.0
+    foot_kd: float = 40.0
+    w_foot: float = 100.0
+    w_foot_rot: float = 30.0
+    # --- posture task (toward the analytical-IK joint angles)
+    posture_kp: float = 50.0
+    posture_kd: float = 14.0
+    w_posture: float = 0.01
+    # --- regularization
+    w_qdd_reg: float = 1e-4
+    w_force_reg: float = 1e-3
+    # --- contact model
+    friction: float = 0.7            # friction coefficient used by the QP (< 1.2 of the feet: margin)
+    fz_min: float = 0.0              # minimum normal force per sole corner [N]
+    fz_max: float = 60.0             # maximum normal force per sole corner [N]
+    contact_kd: float = 20.0         # damps any residual stance-foot velocity [1/s]
+    robot_weight: float = 29.3       # m g [N], overwritten at start-up from the model
+    # --- actuation
+    torque_margin: float = 0.95      # use at most 95 % of the motor torque limits
+    # --- QP solver
+    qp_eps: float = 1e-4
+    qp_max_iter: int = 200
+    # --- swing-foot trajectory
+    swing_height: float = 0.025      # foot clearance [m]
+    touchdown_force: float = 0.15    # touch force (fraction of m g) that confirms contact
