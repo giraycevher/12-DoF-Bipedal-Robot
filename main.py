@@ -94,6 +94,8 @@ def build_arg_parser(sim: SimConfig) -> argparse.ArgumentParser:
     ap.add_argument("--step-len", type=float, default=sim.gait.step_len)
     ap.add_argument("--push", type=float, default=sim.push.force,
                     help="push force [N] (applied at t=6.0s for 0.1 s)")
+    ap.add_argument("--push-time", type=float, default=sim.push.time,
+                    help="time of the push [s]")
     ap.add_argument("--push-axis", default=sim.push.axis, choices=["lat", "fwd"],
                     help="push direction: lat = lateral, fwd = forward")
     ap.add_argument("--push-viz", default=sim.push.viz,
@@ -130,6 +132,7 @@ def apply_cli_overrides(sim: SimConfig, args) -> None:
     sim.gait.step_len = args.step_len
     sim.push.force = args.push
     sim.push.axis = args.push_axis
+    sim.push.time = args.push_time
     sim.push.viz = args.push_viz
     sim.dcm.enabled = not args.no_dcm
     sim.dcm.gain = args.k_dcm

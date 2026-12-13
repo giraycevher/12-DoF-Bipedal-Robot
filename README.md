@@ -1,6 +1,6 @@
 # GO2B — 12-DoF Bipedal Robot
 
-**ZMP Preview Control · DCM Push Recovery · Whole-Body Control · Rough-Terrain Walking · MuJoCo**
+**ZMP Preview Control · Whole-Body Torque Control · Turning & Sideways Walking · Push-Robustness Benchmark · Rough Terrain · MuJoCo**
 
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![Tests](https://github.com/giraycevher/12-DoF-Bipedal-Robot/actions/workflows/python-package.yml/badge.svg)
@@ -8,9 +8,13 @@
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Paper](https://img.shields.io/badge/paper-UMTIK%202026-lightgrey)
 
-| Walking (ZMP preview + IK) | 30 N push, DCM recovery | Whole-body torque control | Rough terrain |
-| :---: | :---: | :---: | :---: |
-| ![Walking](assets/ik_walk.gif) | ![Push recovery](assets/ik_push.gif) | ![Whole-body control](assets/wbc_walk.gif) | ![Rough terrain](assets/rough_terrain_walk.gif) |
+| Square route, torque control (2× speed) | 10 N push, torque control | Rough terrain |
+| :---: | :---: | :---: |
+| ![Square route](assets/wbc_square.gif) | ![WBC push](assets/wbc_push.gif) | ![Rough terrain](assets/rough_terrain_walk.gif) |
+| **Walking, ZMP preview + IK** | **30 N push, DCM recovery** | **180° turn on the spot** |
+| ![Walking](assets/ik_walk.gif) | ![Push recovery](assets/ik_push.gif) | ![Spin](assets/wbc_spin.gif) |
+
+Blue and orange marks on the floor are the planned footprints of the two feet; yellow dots are the path of the centre of mass.
 
 **GO2B** is a custom-built 12-DoF biped designed for low-budget hardware such as the Teensy 4.1. This repository holds its simulation and control software in Python on [MuJoCo](https://mujoco.org/).
 
@@ -44,10 +48,12 @@ The publication was produced with the technical, academic and supervisory contri
 ## Features
 
 - **Two-phase control:** offline ZMP preview control (LIPM + DARE) plans the CoM; an online LQR stabilizer corrects balance in real time.
-- **DCM push recovery:** moves the next foot landing toward the capture point; survives a 30 N lateral push.
-- **Whole-body control:** `main_wbc.py` sends joint **torques** from a 1 kHz quadratic program (dynamics, contact forces, friction, torque limits); the true CoM follows the plan within about 7 mm RMS.
+- **DCM push recovery:** moves the next foot landing toward the capture point; keeps walking after a 15 N lateral push at any moment of the step.
+- **Whole-body control:** `main_wbc.py` sends joint **torques** from a 1 kHz quadratic program (dynamics, contact forces, friction, torque limits); the true CoM follows the plan within about 3 mm RMS.
+- **Turning and sideways walking:** a footstep planner with a double-support phase walks routes (90° turn, closed square, 180° spin, sideways) and ends within 0.5° of the planned heading.
+- **Push-robustness benchmark:** `tools/push_benchmark.py` pushes each controller at five moments of the step and reports how often it keeps walking.
 - **Rough-terrain walking:** `main_terrain.py` walks over forest-floor-like ground with terrain-aware swing, slope-adapted feet and an ankle balance loop.
-- **Analytical IK**, push visualization, video recording, telemetry plots, and 56 automated tests on GitHub Actions.
+- **Analytical IK**, push visualization, video recording with footprints, telemetry plots, and 68 automated tests on GitHub Actions.
 
 ## How It Works
 
@@ -88,6 +94,9 @@ python main.py                               # flat-ground walking (viewer)
 python main.py --push 30 --push-axis lat     # 30 N lateral push at t = 6 s
 python main.py --push 30 --push-viz ball     # push with a real ball impact
 python main_wbc.py                           # whole-body torque control
+python main_wbc.py --route square            # walk a closed square (also: turn, spin, side)
+python main_wbc.py --turn 90 --steps 12      # any turn / --side mix
+python tools/push_benchmark.py               # push-robustness benchmark (~20 min)
 python main_terrain.py --rough 1.0           # rough terrain
 python main.py --headless --record walk.mp4  # no window, record a video
 python -m pytest                             # automated tests
@@ -101,9 +110,10 @@ Every script accepts `--headless`, `--time`, `--record FILE.mp4` and `--help`. A
 ├── config/parameters.py                      # every tunable number
 ├── kinematics/leg_ik.py                      # analytical IK / FK
 ├── controllers/                              # preview control, DCM, whole-body control, QP solver
-├── planners/                                 # flat and terrain footstep planners
+├── planners/                                 # footstep planners: flat, turning + double support, terrain
 ├── sim/                                      # MuJoCo wrapper, terrain generator
-├── utils/ tools/ tests/ docs/ assets/
+├── tools/push_benchmark.py                    # push-robustness benchmark
+├── utils/ tests/ docs/ assets/
 ```
 
 ---
@@ -120,23 +130,33 @@ Undisturbed walking covers 0.72 m in 14 s. With a 30 N, 0.1 s lateral push the r
 
 ### Whole-body control (`main_wbc.py`)
 
-Every millisecond a QP chooses joint accelerations and sole-corner contact forces so that the **true** CoM follows the plan, subject to the floating-base dynamics, friction cones and motor torque limits; the resulting torques go to the motors. It is solved in 1–2 ms by a small built-in ADMM solver. Step-by-step derivations (Turkish): [`docs/wbc_tr.md`](docs/wbc_tr.md).
-
-| Walking | 5 N lateral push |
-| :---: | :---: |
-| ![WBC walking](assets/wbc_walk.gif) | ![WBC push](assets/wbc_push.gif) |
+Every millisecond a QP chooses joint accelerations and sole-corner contact forces so that the **true** CoM follows the plan, subject to the floating-base dynamics, friction cones and motor torque limits; the resulting torques go to the motors. It is solved in about 1 ms by a small built-in ADMM solver. The footstep planner puts a **double-support phase** (20 % of each step) between steps, so the weight moves to the new foot while both feet are down, and every step can **turn** or **step sideways**. Step-by-step derivations with numerical examples (Turkish): [`docs/wbc_tr.md`](docs/wbc_tr.md).
 
 | Scenario | Outcome | True-CoM error (RMS / max) | Peak torque |
 | --- | --- | --- | --- |
 | Standing 6 s | stayed up | 0.9 / 1.8 mm | 6 % |
-| 20 × 4 cm steps | walked 0.76 m | 6.7 / 12.6 mm | 40 % |
-| 20 × 6 cm steps | walked 1.14 m | 7.3 / 12.6 mm | 39 % |
-| 5 N lateral push | kept walking | 10.4 / 35.8 mm | 40 % |
-| 10 N lateral push | fell | — | 100 % |
+| 20 × 4 cm steps | walked 0.80 m (plan 0.80 m) | 3.0 / 4.7 mm | 35 % |
+| 20 × 6 cm steps | walked 1.20 m (plan 1.20 m) | 3.3 / 5.1 mm | 35 % |
+| `--route turn` (90° left) | heading error 0.0°, end point within 5 mm | 2.8 / 4.7 mm | 35 % |
+| `--route spin` (180° on the spot) | heading error 0.1° | 2.5 / 4.7 mm | 35 % |
+| `--route square` (closed loop) | heading error 0.5°, back within 5 mm of the start | 3.0 / 4.7 mm | 35 % |
+| `--route side` (sideways and back) | back within 5 mm | 2.7 / 5.2 mm | 39 % |
 
-![WBC result](assets/wbc_result.png)
+### Push-robustness benchmark
 
-Push recovery is weaker than `main.py`: the planner has no double-support phase, so when support switches the CoM is about 78 mm from the new stance foot, whose sole is only ±46 mm wide.
+A push of 0.1 s is applied at 5 moments spread over one step period (a push at lift-off is much harder than one before touchdown); the table gives how often the robot keeps walking. 180 runs, `python tools/push_benchmark.py`.
+
+| Lateral push | 5 N | 10 N | 15 N | 20 N | 25 N | 30 N |
+| --- | --- | --- | --- | --- | --- | --- |
+| IK + servos + DCM stepping (`main.py`) | 100 % | 100 % | 100 % | 40 % | 40 % | 40 % |
+| WBC + double support (`main_wbc.py`) | 100 % | 100 % | 40 % | 20 % | 20 % | 20 % |
+| WBC, no double support (`--ds-ratio 0`) | 100 % | 60 % | 0 % | 0 % | 0 % | 20 % |
+
+Forward pushes: all three keep walking at 10 N and fall from 15 N.
+
+![Push benchmark](assets/push_benchmark.png)
+
+The double-support phase is what makes the torque controller robust to 10 N at any moment. The stiff position-controlled walker is still more robust to larger lateral pushes; the WBC needs step timing adaptation for those (see the roadmap).
 
 ### Rough terrain (`main_terrain.py`)
 
@@ -168,9 +188,9 @@ Push recovery is weaker than `main.py`: the planner has no double-support phase,
 
 - Simulation only, MuJoCo only; actuator dynamics and sensor noise are not modeled in detail.
 - The terrain controller reads the ground height from the simulator.
-- Push tests are single runs at a fixed time, not a full recovery envelope.
+- The WBC falls after lateral pushes above 15 N at most moments of the step: with a 0.36 s swing the capture-point error grows about 13 times (e^(ωT)) before the next touchdown. Moving the landing point alone did not help in tests.
 
-Next: WBC double-support phase and hip strategy, faster terrain gait, perception-based height map, actuator and sensor models, processor-in-the-loop on a Teensy 4.1, firmware release and sim-to-real validation.
+Next: step timing adaptation and hip strategy for the WBC, faster terrain gait, perception-based height map, actuator and sensor models, processor-in-the-loop on a Teensy 4.1, firmware release and sim-to-real validation.
 
 ## Troubleshooting
 

@@ -1,0 +1,34 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite the paper below."
+title: "GO2B: 12-DoF Bipedal Robot Simulation and Control"
+type: software
+authors:
+  - family-names: Eser
+    given-names: Giray Cevher
+repository-code: "https://github.com/giraycevher/12-DoF-Bipedal-Robot"
+license: MIT
+keywords:
+  - biped
+  - humanoid
+  - MuJoCo
+  - ZMP preview control
+  - whole-body control
+  - push recovery
+preferred-citation:
+  type: conference-paper
+  title: "Development of Model Predictive Controlled 12-DoF Bipedal Robot: A Two-Phase Control Architecture Tailored for Low-Budget Bipedal Systems"
+  authors:
+    - family-names: Ünver
+      given-names: Hakkı Özgür
+    - family-names: Lotfi
+      given-names: B.
+    - family-names: Eser
+      given-names: Giray Cevher
+    - family-names: Ecevit
+      given-names: O.
+  collection-title: "21st International Conference on Machine Design and Production (UMTIK 2026)"
+  conference:
+    name: "UMTIK 2026"
+    city: Istanbul
+    country: TR
+  year: 2026

@@ -24,10 +24,16 @@ Usage (works from any folder)
     python main_wbc.py --headless               # no window: summary + plot
     python main_wbc.py --push 5 --push-axis lat    # 5 N lateral push at t = 6 s
     python main_wbc.py --stand                  # balance in place (no steps)
+    python main_wbc.py --route turn             # walk, turn 90 deg left, walk
+    python main_wbc.py --route square           # closed square loop
+    python main_wbc.py --turn 45 --side 0.01    # any mix of turn / sideways steps
     python main_wbc.py --record wbc_walk.mp4    # video (needs imageio-ffmpeg)
 
-Key options: --step-len, --step-time, --steps, --dcm (DCM foot placement),
---com-kp, --time, --speed. Run with --help for the full list.
+Every step has a double-support phase (--ds-ratio) in which the ZMP moves
+from the old stance foot to the new one while both feet are down.
+
+Key options: --step-len, --step-time, --steps, --ds-ratio, --route, --turn,
+--side, --com-kp, --time, --speed. Run with --help for the full list.
 """
 
 import argparse
@@ -51,10 +57,9 @@ except ImportError:
 
 from config.parameters import SimConfig, WBCConfig
 from controllers.preview_controller import ZMPPreviewController
-from controllers.push_recovery import DCMRecovery, RecoveryOutput
 from controllers.wbc import FootState, Reference, RobotState, WholeBodyController
 from kinematics.leg_ik import LegKinematics
-from planners.step_planner import StepPlanner
+from planners.footstep_planner import ROUTES, FootstepPlanner, StepCommand, fwd_dir, lat_dir, route
 from sim.mujoco_interface import MujocoRobot, VideoRecorder, draw_push
 from utils.data_logger import TelemetryLogger
 
@@ -79,6 +84,43 @@ def vel_to_model(lat, fwd, up):
     return np.array([lat, -fwd, up])
 
 
+def rot_z(psi):
+    """Rotation about the world vertical axis (yaw psi, counter-clockwise)."""
+    c, s = math.cos(psi), math.sin(psi)
+    return np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]])
+
+
+def draw_route(scn, footprints, trail):
+    """Draw the planned footprints and the CoM trail into a render scene
+    (video only). footprints: list of (centre xyz, 3x3 rotation, half size xyz,
+    rgba); trail: list of xyz points."""
+    for c, R, size, rgba in footprints:
+        if scn.ngeom >= scn.maxgeom:
+            return
+        mujoco.mjv_initGeom(scn.geoms[scn.ngeom], mujoco.mjtGeom.mjGEOM_BOX, size, c,
+                            R.flatten(), np.asarray(rgba, dtype=np.float32))
+        scn.ngeom += 1
+    for p in trail:
+        if scn.ngeom >= scn.maxgeom:
+            return
+        mujoco.mjv_initGeom(scn.geoms[scn.ngeom], mujoco.mjtGeom.mjGEOM_SPHERE,
+                            np.array([0.004, 0, 0]), p, np.eye(3).flatten(),
+                            np.array([1.0, 0.85, 0.2, 0.9], dtype=np.float32))
+        scn.ngeom += 1
+
+
+def build_commands(args):
+    """Step commands from the CLI: a named route, or --steps straight steps
+    with the total --turn spread evenly and --side per step."""
+    if args.stand:
+        return []
+    if args.route:
+        return route(args.route, args.step_len)
+    n = max(1, args.steps)
+    turn = math.radians(args.turn) / n
+    return [StepCommand(fwd=args.step_len, side=args.side, turn=turn) for _ in range(n)]
+
+
 # ===========================================================================
 #  CLI
 # ===========================================================================
@@ -92,17 +134,28 @@ def build_arg_parser(sim: SimConfig, wcfg: WBCConfig) -> argparse.ArgumentParser
     ap.add_argument("--step-time", type=float, default=sim.gait.step_time * sim.gait.dt_mpc,
                     help="duration of one step [s]")
     ap.add_argument("--steps", type=int, default=sim.gait.n_steps)
+    ap.add_argument("--ds-ratio", type=float, default=wcfg.ds_ratio,
+                    help="fraction of each step spent in double support (0 = none)")
+    ap.add_argument("--route", default=None, choices=ROUTES,
+                    help="named footstep route (overrides --steps/--turn/--side)")
+    ap.add_argument("--turn", type=float, default=0.0,
+                    help="total heading change over --steps [deg], + = left (counter-clockwise)")
+    ap.add_argument("--side", type=float, default=0.0,
+                    help="sideways displacement per step [m], + = robot's +lateral")
     ap.add_argument("--push", type=float, default=0.0, help="push force [N] at t = 6 s for 0.1 s")
     ap.add_argument("--push-time", type=float, default=sim.push.time)
     ap.add_argument("--push-axis", default="lat", choices=["lat", "fwd"])
     ap.add_argument("--push-viz", default="arrow", choices=["arrow", "ball", "none"])
-    ap.add_argument("--dcm", action="store_true",
-                    help="also move the footsteps with the DCM error (capture point)")
     ap.add_argument("--com-kp", type=float, default=wcfg.com_kp, help="CoM task stiffness [1/s^2]")
-    ap.add_argument("--time", type=float, default=sim.max_time)
+    ap.add_argument("--time", type=float, default=None,
+                    help="simulated time [s] (default: until 2 s after the last step)")
     ap.add_argument("--speed", type=float, default=1.0,
                     help="playback speed: 1.0 = real time, 0 = as fast as possible")
     ap.add_argument("--record", metavar="FILE.mp4", default=None)
+    ap.add_argument("--footprints", action="store_true",
+                    help="video: draw the planned footprints and the CoM trail on the floor")
+    ap.add_argument("--cam", default="follow", choices=["follow", "overview"],
+                    help="video camera: follow the robot, or a fixed view of the whole route")
     ap.add_argument("--fps", type=int, default=sim.fps)
     ap.add_argument("--width", type=int, default=sim.width)
     ap.add_argument("--height", type=int, default=sim.height)
@@ -146,9 +199,6 @@ def main(argv=None):
     rcfg.xml_path = args.xml
     gait.step_len = args.step_len
     gait.step_time = max(10, int(round(args.step_time / gait.dt_mpc)))
-    gait.n_steps = 1 if args.stand else max(2, args.steps)
-    sim.max_time = args.time
-    sim.dcm.enabled = args.dcm
     wcfg.com_kp = args.com_kp
     wcfg.com_kd = 2.0 * math.sqrt(args.com_kp)        # critical damping
 
@@ -161,9 +211,17 @@ def main(argv=None):
     dt = robot.timestep
     ankle_h = robot.measure_ankle_height()
 
-    def leg_ik(hip_ref_w, fA_w, fB_w):
-        torso_w = hip_ref_w - rcfg.body_ref_offset
-        return ik.solve(fA_w - torso_w, left=True), ik.solve(fB_w - torso_w, left=False), torso_w
+    def leg_ik(hip_ref_w, fA_w, fB_w, psi=0.0, yaw_a=0.0, yaw_b=0.0):
+        """Analytical leg IK for a torso turned by psi (yaw) about the vertical.
+        Foot positions are expressed in the torso frame, R_z(psi)^T (f - torso),
+        and each foot keeps its own yaw relative to the torso."""
+        Rt = rot_z(psi)
+        torso_w = hip_ref_w - Rt @ rcfg.body_ref_offset
+        qa = ik.solve(Rt.T @ (fA_w - torso_w), left=True,
+                      foot_R=rot_z(yaw_a - psi) @ rcfg.r_foot_level)
+        qb = ik.solve(Rt.T @ (fB_w - torso_w), left=False,
+                      foot_R=rot_z(yaw_b - psi) @ rcfg.r_foot_level)
+        return qa, qb, torso_w
 
     feet0 = [to_model(rcfg, gait.lat_a, 0.0, ankle_h), to_model(rcfg, gait.lat_b, 0.0, ankle_h)]
     qA0, qB0, torso0 = leg_ik(to_model(rcfg, 0.0, 0.0, gait.z_hip), *feet0)
@@ -192,21 +250,25 @@ def main(argv=None):
     wbc = WholeBodyController(wcfg, robot.torque_limits[:, 0], robot.torque_limits[:, 1])
 
     # The LIPM height is the height of the TRUE CoM (the IK walker uses the hip).
-    planner = StepPlanner(gait)
+    commands = build_commands(args)
+    T_step = gait.step_time * gait.dt_mpc
+    planner = FootstepPlanner(commands, gait.half_stance, T_step, args.ds_ratio,
+                              start_time=gait.initial_delay * gait.dt_mpc,
+                              dt=gait.dt_mpc, n_preview=gait.n_preview)
+    sim.max_time = args.time if args.time is not None else max(sim.max_time, planner.end_time + 2.0)
     preview_lat = ZMPPreviewController(gait.dt_mpc, z_com, gait.n_preview)
     preview_fwd = ZMPPreviewController(gait.dt_mpc, z_com, gait.n_preview)
     preview_lat.reset(com0_w[0])
     preview_fwd.reset(com0_w[1] - wcfg.zmp_fwd_offset)
-    dcm = DCMRecovery(sim.dcm, rcfg)
-    dcm_out = RecoveryOutput()
     telemetry = TelemetryLogger(report_period=1.0)
 
     print(f"model        : {rcfg.xml_path}")
     print(f"robot mass   : {robot.robot_mass:.3f} kg   CoM height {z_com * 1000:.1f} mm"
           f"   (LIPM omega = {math.sqrt(9.81 / z_com):.2f} rad/s)")
     print(f"controller   : whole-body QP, torque mode, {1 / dt:.0f} Hz")
-    print(f"gait         : {gait.n_steps} steps x {gait.step_len * 100:.1f} cm,"
-          f" {gait.step_time * gait.dt_mpc:.2f} s/step, DCM {'on' if sim.dcm.enabled else 'off'}")
+    print(f"gait         : {planner.n_steps} steps ({args.route or 'custom'}),"
+          f" {T_step:.2f} s/step, double support {planner.T_ds * 1000:.0f} ms,"
+          f" heading change {math.degrees(planner.final_heading):+.0f} deg")
 
     # ------------------------------------------------------------------
     #  Viewer / recorder
@@ -220,6 +282,25 @@ def main(argv=None):
     if args.record:
         recorder = VideoRecorder(robot.model, args.record, args.fps, args.width, args.height)
         print(f"recording    : {args.record}")
+        cam_kw = {}
+        if args.cam == "overview":           # fixed view centred on the route
+            pts = np.array([to_model(rcfg, p.xy[0], p.xy[1], 0.0)[:2]
+                            for p in planner.placements + planner.initial])
+            centre = 0.5 * (pts.min(axis=0) + pts.max(axis=0))
+            extent = float(np.max(pts.max(axis=0) - pts.min(axis=0)))
+            cam_kw = dict(target=tuple(centre), distance=0.55 + 1.6 * extent,
+                          elevation=-42.0, azimuth=120.0, height=0.05)
+        # planned footprints (sole rectangle measured in the standing pose)
+        footprints = []
+        for p in planner.placements[1:]:
+            half = 0.5 * (corners_local[p.foot].max(axis=0) - corners_local[p.foot].min(axis=0))
+            half_w = np.abs(foot_R0[p.foot] @ half)              # world-axis half sizes at yaw 0
+            centre = to_model(rcfg, p.xy[0], p.xy[1], 0.0015)
+            rgba = [0.25, 0.55, 1.0, 0.45] if p.foot == 0 else [1.0, 0.55, 0.2, 0.45]
+            # drawn smaller than the real sole so that consecutive steps stay apart
+            footprints.append((centre, rot_z(p.yaw),
+                               np.array([0.6 * half_w[0], 0.35 * half_w[1], 0.0012]), rgba))
+        com_trail = []
 
     # ------------------------------------------------------------------
     #  Loop state
@@ -227,9 +308,7 @@ def main(argv=None):
     tick = 0                                    # planner tick (every dt_mpc)
     ticks_per_mpc = max(1, int(round(gait.dt_mpc / dt)))
     sub = 0                                     # sim steps since the last tick
-    targets = planner.current_targets(0)
-    prev_feet = [np.array([targets.a_lat, targets.a_fwd]), np.array([targets.b_lat, targets.b_fwd])]
-    cur_feet = [f.copy() for f in prev_feet]
+    t_start = robot.time                        # plan time 0
     s_lat0 = s_lat1 = preview_lat.state.copy()
     s_fwd0 = s_fwd1 = preview_fwd.state.copy()
     contact_hold = [True, True]
@@ -266,16 +345,6 @@ def main(argv=None):
                 preview_fwd.update(fwd_now, fwd_win)
                 s_lat1, s_fwd1 = preview_lat.state.copy(), preview_fwd.state.copy()
 
-                if sim.dcm.enabled:
-                    com_p, com_v = robot.com_state()
-                    com_p = com_p + np.array([0.0, wcfg.zmp_fwd_offset, 0.0])
-                    dcm_out = dcm.compute(com_p, com_v,
-                                          (s_lat0[0], s_lat0[1]), (s_fwd0[0], s_fwd0[1]),
-                                          planner.swing_phase(tick))
-                targets = planner.update(tick, correction=dcm_out.as_tuple)
-                prev_feet = cur_feet
-                cur_feet = [np.array([targets.a_lat, targets.a_fwd]),
-                            np.array([targets.b_lat, targets.b_fwd])]
                 tick += 1
 
             # ---------------------- references, interpolated to 1 kHz
@@ -295,22 +364,19 @@ def main(argv=None):
             com_vel_ref = vel_to_model(vl, vf, 0.0)
             com_acc_ref = vel_to_model(al, af, 0.0)
 
-            swing = targets.swing            # "A", "B" or None (both feet down)
-            phase = targets.phase + tau_s / (gait.step_time * gait.dt_mpc)
-            T_step = gait.step_time * gait.dt_mpc
+            plan = planner.sample(robot.time - t_start)
+            swing = plan.swing               # 0, 1 or None (both feet down)
             foot_pos, foot_vel, foot_acc, contact = [], [], [], []
-            for i, name in enumerate(("A", "B")):
-                frac = tau_s / gait.dt_mpc
-                xy = prev_feet[i] + (cur_feet[i] - prev_feet[i]) * frac
-                vxy = (cur_feet[i] - prev_feet[i]) / gait.dt_mpc
-                if swing == name:
-                    z, dz, ddz = swing_lift(phase, wcfg.swing_height, T_step)
+            for i in (0, 1):
+                fr = plan.feet[i]
+                if swing == i:
+                    z, dz, ddz = swing_lift(plan.phase, wcfg.swing_height, planner.T_ss)
                 else:
                     z = dz = ddz = 0.0
-                foot_pos.append(to_model(rcfg, xy[0], xy[1], ankle_h + ground_dz + z))
-                foot_vel.append(vel_to_model(vxy[0], vxy[1], dz))
+                foot_pos.append(to_model(rcfg, fr.xy[0], fr.xy[1], ankle_h + ground_dz + z))
+                foot_vel.append(vel_to_model(fr.vel[0], fr.vel[1], dz))
                 foot_acc.append(vel_to_model(0.0, 0.0, ddz))
-                contact.append(swing != name)
+                contact.append(swing != i)
 
             # A foot that has just been planned back into support only becomes a
             # contact once the touch sensor feels it (otherwise the QP would lean
@@ -329,9 +395,12 @@ def main(argv=None):
 
             # posture reference: analytical IK with the hip placed where it
             # sits relative to the CoM in the standing pose
-            hip_ref = to_model(rcfg, pl + hip_minus_com[0], pf + hip_minus_com[1], gait.z_hip)
+            psi = plan.heading
+            off = hip_minus_com[0] * lat_dir(psi) + hip_minus_com[1] * fwd_dir(psi)
+            hip_ref = to_model(rcfg, pl + off[0], pf + off[1], gait.z_hip)
             qa_ik, qb_ik, _ = leg_ik(hip_ref, foot_pos[0] - [0, 0, ground_dz],
-                                     foot_pos[1] - [0, 0, ground_dz])
+                                     foot_pos[1] - [0, 0, ground_dz],
+                                     psi, plan.feet[0].yaw, plan.feet[1].yaw)
             q_post = np.concatenate([qa_ik, qb_ik])
 
             # ------------------------------------------- robot state
@@ -352,8 +421,10 @@ def main(argv=None):
                                dJc_v=dJc_v, torso_R=robot.base_rotation, torso_Jr=Jr_t,
                                torso_dJr_v=dJr_t, feet=feet)
             ref = Reference(com_pos=com_ref, com_vel=com_vel_ref, com_acc=com_acc_ref,
-                            torso_R=torso_R0, foot_pos=foot_pos, foot_vel=foot_vel,
-                            foot_acc=foot_acc, foot_R=foot_R0, q_posture=q_post,
+                            torso_R=rot_z(psi) @ torso_R0, foot_pos=foot_pos, foot_vel=foot_vel,
+                            foot_acc=foot_acc,
+                            foot_R=[rot_z(plan.feet[i].yaw) @ foot_R0[i] for i in (0, 1)],
+                            q_posture=q_post,
                             contact=contact, omega=omega)
 
             # ------------------------------------------- whole-body QP
@@ -374,7 +445,7 @@ def main(argv=None):
             cw = to_walk(rcfg, com)
             pitch, roll, _, _ = robot.torso_tilt()
             telemetry.record(t=t, com_fwd=cw[1], com_lat=cw[0], plan_fwd=pf, plan_lat=pl,
-                             base_z=robot.base_height, dcm_lat=dcm_out.d_lat, dcm_fwd=dcm_out.d_fwd)
+                             base_z=robot.base_height, dcm_lat=0.0, dcm_fwd=0.0)
             if sub == 0:
                 log["t"].append(t)
                 log["com_lat"].append(cw[0])
@@ -392,7 +463,7 @@ def main(argv=None):
             if not args.quiet and telemetry.due(t):
                 err = np.hypot(cw[0] - pl, cw[1] - pf) * 1000
                 print(f"  t={t:4.1f}s  fwd={cw[1] - com0_w[1]:+.3f}m  CoM err={err:5.1f}mm"
-                      f"  CoM z={com[2] * 1000:5.1f}mm  swing={swing or '-'}"
+                      f"  CoM z={com[2] * 1000:5.1f}mm  swing={'AB'[swing] if swing is not None else '-'}"
                       f"  Fz=({out.forces[0][2]:5.1f},{out.forces[1][2]:5.1f})N"
                       f"  |tau|max={np.max(np.abs(out.tau)):4.1f}Nm  QP it={out.iterations}")
 
@@ -410,7 +481,10 @@ def main(argv=None):
 
             if recorder is not None and robot.time >= next_frame:
                 next_frame += 1.0 / max(1, args.fps)
-                recorder.follow(robot.data)
+                recorder.follow(robot.data, **cam_kw)
+                if args.footprints:
+                    com_trail.append(np.array([com[0], com[1], 0.003]))
+                    draw_route(recorder.scene, footprints, com_trail[::3])
                 if arrow_alpha > 0:
                     draw_push(recorder.scene, robot, args.push_axis, args.push,
                               arrow_alpha, reset=False)
@@ -436,6 +510,16 @@ def main(argv=None):
 
     print(telemetry.summary(exit_reason, gait.initial_delay * gait.dt_mpc,
                             0, sim.max_time))
+    if planner.n_steps:
+        Rrel = robot.base_rotation @ torso_R0.T
+        yaw = math.degrees(math.atan2(Rrel[1, 0], Rrel[0, 0]))
+        end_plan = 0.5 * (planner.final[0].xy + planner.final[1].xy)
+        com_end = to_walk(rcfg, robot.data.subtree_com[robot.torso_id])[:2] - com0_w[:2]
+        yaw_err = (yaw - math.degrees(planner.final_heading) + 180.0) % 360.0 - 180.0
+        print(f"heading      : planned {math.degrees(planner.final_heading):+.1f} deg,"
+              f" measured {yaw:+.1f} deg (error {yaw_err:+.1f} deg)")
+        print(f"path end     : planned (lat {end_plan[0]:+.3f}, fwd {end_plan[1]:+.3f}) m,"
+              f" CoM at (lat {com_end[0]:+.3f}, fwd {com_end[1]:+.3f}) m")
     lat_err = np.asarray(log["com_lat"]) - np.asarray(log["ref_lat"])
     fwd_err = np.asarray(log["com_fwd"]) - np.asarray(log["ref_fwd"])
     if lat_err.size:
