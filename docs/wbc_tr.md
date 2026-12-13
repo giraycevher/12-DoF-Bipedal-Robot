@@ -430,45 +430,67 @@ Ek ayrıntılar:
 
 ## 9. Sonuçlar
 
-Hepsi `python main_wbc.py --headless` ile, MuJoCo 4.1.0'da, 1 kHz kontrolle:
+Hepsi `python main_wbc.py --headless` ile, MuJoCo 4.1.0'da, 1 kHz kontrolle ve
+Bölüm 10'daki çift destekli planlayıcıyla:
 
 | Senaryo | Sonuç | Gerçek CoM izleme hatası (RMS / maks) | En yüksek tork kullanımı |
 |---|---|---|---|
 | Ayakta durma, 6 s (`--stand`) | Ayakta kaldı | 0.9 / 1.8 mm | %6 |
-| 20 adım × 4 cm, 0.45 s/adım | 0.76 m yürüdü | 6.7 / 12.6 mm | %40 |
-| 20 adım × 6 cm (`--step-len 0.06`) | 1.14 m yürüdü | 7.3 / 12.6 mm | %39 |
-| 5 N × 0.1 s yan itme, t = 6 s | Yürümeye devam etti | 10.4 / 35.8 mm | %40 |
-| 5 N × 0.1 s ileri itme, t = 6 s | Yürümeye devam etti | 8.0 / 12.7 mm | %40 |
-| 10 N × 0.1 s yan itme, t = 6 s | Düştü | — | %100 |
+| 20 adım × 4 cm, 0.45 s/adım | 0.80 m yürüdü (plan 0.80 m) | 3.0 / 4.7 mm | %35 |
+| 20 adım × 6 cm (`--step-len 0.06`) | 1.20 m yürüdü (plan 1.20 m) | 3.3 / 5.1 mm | %35 |
+| `--route turn` (90° sola) | Yön hatası 0.0°, bitiş noktası 5 mm içinde | 2.8 / 4.7 mm | %35 |
+| `--route spin` (yerinde 180°) | Yön hatası 0.1° | 2.5 / 4.7 mm | %35 |
+| `--route side` (yana gidip gelme) | Başlangıca 5 mm içinde döndü | 2.7 / 5.2 mm | %39 |
 
-QP ortalama 1–2 ms'de çözülür ve normal yürüyüşte hiçbir çözüm yineleme
-sınırına (200) takılmaz.
+Çift destek eklenmeden önce düz yürüyüşte izleme hatası 6.7 / 12.6 mm idi;
+destek ayağı artık bir anda değişmediği için hata yarıdan aza indi.
 
-### 9.1 Sınırlar (dürüst değerlendirme)
+QP ortalama yaklaşık 1 ms'de çözülür ve normal yürüyüşte hiçbir çözüm
+yineleme sınırına (200) takılmaz.
 
-- **İtme dayanımı `main.py`'den zayıftır.** IK yürüyüşü aynı testte (t = 6 s,
-  0.1 s) +25 N yan itmeye dayandı, −20 N'da düştü. WBC ise 10 N'da çoğu
-  denemede düştü (itmenin adım içindeki zamanına bağlı olarak 10 N'u atlattığı
-  denemeler de oldu). Sebebi ölçüldü: adım planlayıcıda çift
-  destek fazı yoktur. Destek ayağı değiştiği anda CoM, yeni basan ayağın
-  merkezinden yaklaşık 78 mm yandadır; ayak tabanı ise yalnızca ±46 mm
-  genişliktedir. Bu yüzden bilek (ZMP kaydırma) neredeyse hiç pay bırakmaz ve
-  `0.1 s × 10 N / 2.987 kg = 0.33 m/s` hız değişimi (DCM'de
-  `0.33 / 7.17 = 46 mm`) kurtarılamaz.
-  Konum kontrollü yürüyüşün neden daha dayanıklı olduğu ölçülmedi. Muhtemel
-  açıklama: robotu katı bir cisim gibi tuttuğu için robot ayak kenarı üzerinde
-  biraz yatar ve salınan ayak kendiliğinden daha geniş basar.
-- **Adım yeri düzeltmesi bu sürümde yardımcı olmadı.** İnişteki DCM hatasını
-  öngören bir adım kaydırıcı denendi; sonuçları tutarlı biçimde iyileştirmediği
-  için bu PR'a eklenmedi. `--dcm` seçeneği mevcut `DCMRecovery` sınıfını
-  kullanır.
+### 9.1 İtme dayanıklılığı karşılaştırması
+
+`python tools/push_benchmark.py` her kontrolcüyü 0.1 s'lik itmeyle, bir adım
+periyodu (0.45 s) boyunca eşit aralıklı 5 farklı anda iter (t = 6.00, 6.09,
+6.18, 6.27, 6.36 s). Tabloda robotun yürümeye devam ettiği denemelerin oranı
+var (toplam 180 deneme).
+
+| Yan itme | 5 N | 10 N | 15 N | 20 N | 25 N | 30 N |
+|---|---|---|---|---|---|---|
+| IK + servolar + DCM adımı (`main.py`) | %100 | %100 | %100 | %40 | %40 | %40 |
+| WBC + çift destek (`main_wbc.py`) | %100 | %100 | %40 | %20 | %20 | %20 |
+| WBC, çift destek yok (`--ds-ratio 0`) | %100 | %60 | %0 | %0 | %0 | %20 |
+
+İleri itmede üçü de 10 N'da yürümeye devam eder, 15 N'dan itibaren düşer.
+
+**Neden adımın anı bu kadar önemli?** İtmenin verdiği hız değişimi
+Δv = F·Δt / m'dir. 15 N için Δv = 15 · 0.1 / 2.987 = 0.50 m/s, DCM'deki sıçrama
+Δξ = Δv / ω = 0.50 / 7.17 = 70 mm. İtme çift destekte gelirse ZMP iki ayağın
+arasında her yere konabilir (Bölüm 10.1) ve bu hata hemen sönümlenir. Salınımın
+başında gelirse ZMP 0.36 s boyunca tek ayağın içinde kalmak zorundadır; bilek
+(ayak kenarına kadar ZMP kaydırma) yetmeyen hata kısmı bu sürede e^(ω·0.36) =
+e^(2.58) ≈ 13 katına çıkar.
+
+### 9.2 Sınırlar (dürüst değerlendirme)
+
+- **15 N üstündeki yan itmelerde IK yürüyüşü hâlâ daha dayanıklı.** Çift
+  destek WBC'yi 10 N'da her anda dayanıklı yaptı (öncesinde %60), ama 15 N'da
+  %40'ta kaldı. Konum kontrollü yürüyüşün neden daha dayanıklı olduğu
+  ölçülmedi; muhtemel açıklama, robotu katı bir cisim gibi tuttuğu için ayak
+  kenarı üzerinde biraz yatması ve salınan ayağın kendiliğinden daha geniş
+  basmasıdır.
+- **Adım yeri düzeltmesi tek başına yardımcı olmadı.** DCM hatasını inişe kadar
+  öngören (e·e^(ω t_kalan)) ve salınan ayağı ±6 cm yan, ±8 cm ileri kaydıran bir
+  düzeltici ikinci kez denendi. 10–25 N arasında sonuçlar ölçüm gürültüsü
+  içinde kaldığı için eklenmedi: 0.36 s'lik salınımda hata 13 kat büyüdüğünden
+  gereken kaydırma sınırı hızla aşıyor.
 - **Görüntüleyici penceresi** denenmedi; testler ve video kaydı (`--record`)
   `--headless` modda çalıştırıldı.
 
-### 9.2 Sonraki adımlar
+### 9.3 Sonraki adımlar
 
-1. Adım planlayıcıya çift destek fazı eklemek (ZMP iki ayak arasında yumuşak
-   geçsin).
+1. Adım zamanı uyarlaması: büyük DCM hatasında salınımı kısaltıp ayağı erken
+   indirmek (Khadiv vd., 2016).
 2. Açısal momentum görevi ekleyip "kalça stratejisi"ne izin vermek (gövde
    görevinin ağırlığını itme sırasında düşürmek).
 3. Basan ayak kısıtını yüksek ağırlıklı bir göreve çevirmek; böylece olanaksız
@@ -476,16 +498,187 @@ sınırına (200) takılmaz.
 
 ---
 
-## 10. Kod haritası
+## 10. Çift destek fazı ve dönerek yürüme
+
+Bu bölüm `planners/footstep_planner.py` dosyasını anlatır. `main_wbc.py` artık
+eski `StepPlanner` yerine bunu kullanır (`main.py` ve arazi yürüyüşü eski
+planlayıcıyla devam eder).
+
+### 10.1 Sorun: destek ayağı bir anda değişiyordu
+
+Eski planlayıcıda ZMP referansı iki kontrol adımı arasında bir ayaktan diğerine
+**sıçrar**. O anda CoM iki ayağın ortasına yakındır, ama artık yalnızca yeni
+ayak itebilir. DCM yasası (Bölüm 6.3) istenen ZMP'yi destek çokgenine
+kıstırdığı için, tek ayaktayken ZMP ancak o ayağın içinde gezebilir.
+
+Sayılarla (yan eksen):
+
+- Ayak merkezleri arası: 2 × `half_stance` = 2 × 75 = 150 mm.
+- Ayak tabanının yarı genişliği: ≈ 46 mm.
+- Tek ayakta ZMP'nin gidebileceği aralık: ayak merkezinin ± 46 mm çevresi.
+- İki ayak yerdeyken destek çokgeni iki tabanın dışbükey zarfıdır; yan eksende
+  aralık −75 − 46 = −121 mm ile +75 + 46 = +121 mm arasıdır. Yani ZMP iki ayak
+  arasındaki boşluğun her yerine konabilir.
+
+Çift destek fazı, ağırlık aktarımını **iki ayak da yerdeyken** yaptırır.
+
+### 10.2 ZMP referansı: yumuşak geçiş (smoothstep)
+
+Bir adım periyodu T, tek destek T_ss ve çift destek T_ds olarak bölünür:
+
+```
+T_ds = r · T,   T_ss = T − T_ds        (r = --ds-ratio, varsayılan 0.2)
+```
+
+Tek destekte ZMP basan ayağın merkezindedir (p = P_k). Çift destekte P_k'den
+P_{k+1}'e taşınır:
+
+```
+p(u) = P_k + (P_{k+1} − P_k) · s(u),    u = (zaman − tek desteğin sonu) / T_ds ∈ [0, 1]
+```
+
+**s(u) nasıl seçildi?** İstenenler: s(0) = 0, s(1) = 1 (uçlarda doğru ayakta
+ol) ve s'(0) = s'(1) = 0 (uçlarda eğim sıfır; önizleme kontrolcüsü kırık
+görmez). Dört koşul var, bu yüzden üçüncü dereceden bir polinom yeter:
+
+```
+s(u) = a u³ + b u² + c u + d
+s(0)  = 0  ⇒  d = 0
+s'(u) = 3a u² + 2b u + c,   s'(0) = 0  ⇒  c = 0
+s(1)  = 1  ⇒  a + b = 1
+s'(1) = 0  ⇒  3a + 2b = 0
+```
+
+İkinci denklemden b = 1 − a; üçüncüye koyunca 3a + 2 − 2a = 0 ⇒ a = −2, b = 3:
+
+```
+s(u) = 3u² − 2u³,     s'(u) = 6u(1 − u)
+```
+
+**Sayısal örnek.** T = 0.45 s, r = 0.2 ⇒ T_ds = 0.09 s, T_ss = 0.36 s.
+P_k = (−0.075, 0.04) m, P_{k+1} = (+0.075, 0.08) m (lat, fwd).
+Çift desteğin tam ortasında u = 0.5:
+
+```
+s(0.5) = 3(0.25) − 2(0.125) = 0.75 − 0.25 = 0.5
+p = (−0.075, 0.04) + (0.150, 0.04) · 0.5 = (0.000, 0.060) m
+```
+
+ZMP tam iki ayağın ortasındadır. u = 0.25'te s = 3(0.0625) − 2(0.015625) =
+0.15625 olur; geçiş başta yavaş, ortada hızlı, sonda yine yavaştır.
+
+### 10.3 Salınan ayak: kosinüs karışımı
+
+Tek destekte salınan ayak x0'dan x1'e gider (s = geçen süre / T_ss):
+
+```
+x(s) = x0 + (x1 − x0) · (1 − cos πs) / 2
+dx/dt = (x1 − x0) · π / (2 T_ss) · sin πs
+```
+
+sin(0) = sin(π) = 0 olduğundan ayak **hem kalkarken hem inerken yatay hızı
+sıfırdır**. Ayağın yaw açısı da aynı karışımla döner. Dikey hareket
+`swing_lift` (Bölüm 8) ile aynıdır.
+
+**Sayısal örnek.** x1 − x0 = 0.08 m (iki adım boyu), T_ss = 0.36 s. En büyük
+hız s = 0.5'te: 0.08 · π / 0.72 · 1 = 0.349 m/s.
+
+### 10.4 Adım dizisi: tekerlek (unicycle) modeli
+
+Robotun "gövde noktası" B ve yönü ψ (yukarıdan bakınca saat yönünün tersi
+pozitif) her adımda bir komutla ilerletilir: `fwd` (yön boyunca), `side`
+(yana), `turn` (yön değişimi).
+
+**Yürüme çerçevesinde birim vektörler.** Yürüme çerçevesi (lat, fwd) ile dünya
+arasındaki ilişki `lat = x`, `fwd = −y`'dir. Dünyada ψ kadar dönmüş ileri
+yönü R(ψ)·(0, −1) = (sin ψ, −cos ψ)'dir. Bunu yürüme çerçevesine çevirince
+(fwd = −y):
+
+```
+d_f(ψ) = ( sin ψ,  cos ψ)       (ileri)
+d_l(ψ) = ( cos ψ, −sin ψ)       (yan, ψ = 0'da +lat)
+```
+
+İkisinin iç çarpımı sin ψ cos ψ − cos ψ sin ψ = 0, yani her ψ için diktirler.
+
+**Bir adım:**
+
+```
+ψ_m     = ψ_j + turn / 2                         (adımın ortasındaki yön)
+B_{j+1} = B_j + fwd · d_f(ψ_m) + side · d_l(ψ_m)
+ψ_{j+1} = ψ_j + turn
+ayak    = B_{j+1} + o · d_l(ψ_{j+1}),   o = −75 mm (A) veya +75 mm (B)
+```
+
+Düz yürüyüşte (turn = side = 0) bu tam olarak eski planlayıcının adımlarını
+verir: (0, 0), (L, 0), (2L, 0) ... Son komuttan sonra bir **kapanış adımı**
+eklenir: arkadaki ayak öndekinin yanına gelir ve robot iki ayağı yan yana
+durur.
+
+**Sayısal örnek (`--route turn`, köşe adımı).** L = 0.04 m, fwd = 0.6 L =
+0.024 m, turn = 90° / 8 = 11.25° = 0.1963 rad, başlangıç B = (0, 0), ψ = 0.
+
+```
+ψ_m     = 0.0982 rad
+B_1     = 0.024 · (sin 0.0982, cos 0.0982) = (0.00235, 0.02388) m
+d_l(ψ1) = (cos 0.1963, −sin 0.1963)        = (0.9808, −0.1951)
+B ayağı = B_1 + 0.075 · d_l               = (0.0759, 0.0093) m, yaw 11.25°
+```
+
+Robot +lat tarafına (sola) döndüğü için B ayağı dönüşün iç tarafındadır ve
+gövde noktasının biraz gerisine (fwd 9.3 mm, B_1 ise 23.9 mm) iner; A ayağı
+bir sonraki adımda dış tarafta öne (fwd 38.5 mm) basar. Dönme bu farktan
+oluşur. Kalça yaw eklemi ±0.6 rad (±34°) ile sınırlıdır; adım başına
+11.25° bu sınırın çok altındadır. Testler her rota boyunca her iki ayağın
+gövdeye göre yaw farkının 0.6 rad'ın altında kaldığını ve ayakların
+çaprazlanmadığını kontrol eder.
+
+Hazır rotalar (`--route`): `straight`, `turn` (90° sola), `square` (kapalı
+kare, 4 × 90°), `side` (yana gidip gelme), `spin` (yerinde 180°). Ayrıca
+`--turn DERECE --side METRE --steps N` ile her karışım verilebilir.
+
+### 10.5 Dönmüş gövde için referanslar
+
+Gövde yönü iki ayağın yaw ortalamasıdır: ψ_t = (ψ_A + ψ_B) / 2.
+
+- **Gövde görevi:** R_ref = R_z(ψ_t) · R_0.
+- **Ayak görevi:** R_ref,i = R_z(ψ_i) · R_0,i.
+- **Duruş (IK) referansı:** Analitik IK gövde çerçevesinde çalışır. Ayak
+  konumu gövde çerçevesine şöyle taşınır:
+
+```
+p_rel = R_z(ψ_t)ᵀ · (p_ayak − p_gövde)
+```
+
+  Ayağın gövdeye göre yaw'ı (ψ_i − ψ_t) IK'ya ayak yönelimi olarak verilir;
+  kalça yaw eklemi buradan gelir.
+
+**Sayısal örnek.** ψ_t = 90°, p_ayak − p_gövde = (0.00, 0.075, −0.17) m
+(dünyada). R_z(90°)ᵀ = [[0, 1, 0], [−1, 0, 0], [0, 0, 1]] olduğundan
+p_rel = (0.075, 0.00, −0.17) m: gövde 90° döndüğü için ayak, gövdeye göre
+yine dönmeden önceki yerindedir.
+
+### 10.6 Ölçülen sonuçlar
+
+Rota sonuçları Bölüm 9'daki tabloda, itme sonuçları Bölüm 9.1'de. Kısaca:
+robot planlanan yönü 0.1°–0.5° içinde tutar, kapalı rotaların sonunda
+başlangıç noktasına 5 mm içinde döner, ve 10 N yan itmeye adımın her anında
+dayanır (çift destek olmadan bu oran %60 idi).
+
+---
+
+## 11. Kod haritası
 
 | Dosya | İçerik |
 |---|---|
 | `main_wbc.py` | Döngü, referans üretimi, temas mantığı, komut satırı |
+| `planners/footstep_planner.py` | Çift destekli, dönen ve yana adım atan adım planlayıcısı |
+| `tools/push_benchmark.py` | İtme dayanıklılığı karşılaştırması (3 kontrolcü) |
 | `controllers/wbc.py` | Görevler, kısıtlar, DCM CoM yasası, geometri yardımcıları |
 | `controllers/qp_solver.py` | ADMM QP çözücüsü |
 | `sim/mujoco_interface.py` | Kütle matrisi, bias kuvvetleri, Jacobian'lar, tork modu (yeni metotlar) |
 | `config/parameters.py` | `WBCConfig`: tüm kazançlar ve ağırlıklar |
-| `tests/test_wbc.py`, `tests/test_qp_solver.py` | Otomatik testler |
+| `tests/test_wbc.py`, `tests/test_qp_solver.py`, `tests/test_footstep_planner.py` | Otomatik testler |
 
 **Önerilen okuma sırası:** `WBCConfig` → `qp_solver.py` (yalnızca açıklama
 bloğu) → `wbc.py` içinde `compute` → `_dcm_com_law` → `main_wbc.py` döngüsü.

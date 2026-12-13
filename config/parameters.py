@@ -312,4 +312,5 @@ class WBCConfig:
     qp_max_iter: int = 200
     # --- swing-foot trajectory
     swing_height: float = 0.025      # foot clearance [m]
+    ds_ratio: float = 0.2            # fraction of each step in double support
     touchdown_force: float = 0.15    # touch force (fraction of m g) that confirms contact
