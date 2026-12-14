@@ -465,6 +465,20 @@ def draw_push(scn, robot: MujocoRobot, axis: str, force: float,
         scn.ngeom += 1
 
 
+def draw_force(scn, robot: MujocoRobot, force, alpha: float):
+    """Arrow for a world-frame force on the torso (scenario disturbances)."""
+    if scn is None or alpha <= 0.0:
+        return
+    f = np.asarray(force, float)
+    n = float(np.linalg.norm(f))
+    if n < 1e-9:
+        return
+    d = f / n
+    p = robot.data.xipos[robot.torso_id].copy()
+    length = 0.10 + 0.010 * min(n, 40.0)
+    add_arrow(scn, p - d * length, p + d * 0.05, 0.012, [1.0, 0.15, 0.1, float(alpha)])
+
+
 class VideoRecorder:
 
     def __init__(self, model, path: str, fps: int, width: int, height: int):
@@ -515,8 +529,39 @@ class VideoRecorder:
         self._follow_cam.lookat[:] = [x, y, height]
         self.renderer.update_scene(data, self._follow_cam)
 
-    def write(self):
+    def view(self, data, lookat, distance, azimuth, elevation):
+        """Capture with a fully specified free camera (scripted shots)."""
+        if getattr(self, "_view_cam", None) is None:
+            self._view_cam = mujoco.MjvCamera()
+        cam = self._view_cam
+        cam.lookat[:] = lookat
+        cam.distance, cam.azimuth, cam.elevation = distance, azimuth, elevation
+        self.renderer.update_scene(data, cam)
+
+    @staticmethod
+    def _caption(frame, text):
+        """Burn a one-line caption into the bottom of the frame."""
+        from PIL import Image, ImageDraw, ImageFont
+        img = Image.fromarray(frame)
+        h, w = frame.shape[:2]
+        size = max(12, h // 26)
+        try:
+            font = ImageFont.load_default(size=size)
+        except TypeError:                       # Pillow < 10.1
+            font = ImageFont.load_default()
+        draw = ImageDraw.Draw(img, "RGBA")
+        pad = size // 2
+        box = draw.textbbox((0, 0), text, font=font)
+        tw, th = box[2] - box[0], box[3] - box[1]
+        y0 = h - th - 3 * pad
+        draw.rectangle([pad, y0, pad + tw + 2 * pad, h - pad], fill=(20, 24, 28, 170))
+        draw.text((2 * pad, y0 + pad - box[1]), text, font=font, fill=(245, 245, 240, 255))
+        return np.asarray(img)
+
+    def write(self, caption=None):
         frame = self.renderer.render()
+        if caption:
+            frame = self._caption(frame, caption)
         if self.kind == "imageio":
             self.writer.append_data(frame)
         else:

@@ -4,3 +4,4 @@ mujoco>=3.0
 matplotlib>=3.6
 imageio>=2.31
 imageio-ffmpeg>=0.4.9
+pillow>=10.1
