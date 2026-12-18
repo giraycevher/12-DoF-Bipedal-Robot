@@ -1,6 +1,4 @@
-# GO2B — 12-DoF Bipedal Robot
-
-**ZMP Preview Control · Whole-Body Torque Control · Turning & Sideways Walking · Push-Robustness Benchmark · Rough Terrain · MuJoCo**
+# GO2B: 12-DoF Bipedal Robot
 
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![Tests](https://github.com/giraycevher/12-DoF-Bipedal-Robot/actions/workflows/python-package.yml/badge.svg)
@@ -8,64 +6,48 @@
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Paper](https://img.shields.io/badge/paper-UMTIK%202026-lightgrey)
 
-| Square route, torque control (2× speed) | 10 N push, torque control | Rough terrain |
+GO2B is a 12-DoF biped robot we built at TOBB ETÜ. The idea was to make a biped that can walk and recover from pushes on cheap hardware like a Teensy 4.1. This repo has the simulation and control code in Python with [MuJoCo](https://mujoco.org/).
+
+The main idea is simple: the heavy computation (ZMP preview control) is done offline before walking, and while walking only a light loop (LQR + DCM) corrects the errors.
+
+| Walking, ZMP preview + IK | 30 N push, DCM recovery | Rough terrain |
 | :---: | :---: | :---: |
-| ![Square route](assets/wbc_square.gif) | ![WBC push](assets/wbc_push.gif) | ![Rough terrain](assets/rough_terrain_walk.gif) |
-| **Walking, ZMP preview + IK** | **30 N push, DCM recovery** | **180° turn on the spot** |
-| ![Walking](assets/ik_walk.gif) | ![Push recovery](assets/ik_push.gif) | ![Spin](assets/wbc_spin.gif) |
+| ![Walking](assets/ik_walk.gif) | ![Push recovery](assets/ik_push.gif) | ![Rough terrain](assets/rough_terrain_walk.gif) |
+| Square route, torque control (2× speed) | 10 N push, torque control | 180° turn |
+| ![Square route](assets/wbc_square.gif) | ![WBC push](assets/wbc_push.gif) | ![Spin](assets/wbc_spin.gif) |
 
-Blue and orange marks on the floor are the planned footprints of the two feet; yellow dots are the path of the centre of mass.
+Blue and orange marks are the planned footprints, yellow dots are the path of the center of mass.
 
-**GO2B** is a custom-built 12-DoF biped designed for low-budget hardware such as the Teensy 4.1. This repository holds its simulation and control software in Python on [MuJoCo](https://mujoco.org/).
-
-Walking trajectories are planned offline with ZMP preview control, and a light online loop (LQR + DCM) corrects the errors.
-
-Simulation-only release: the firmware is not included and sim-to-real transfer is future work.
-
----
+Only the simulation is here. The firmware is not included and testing on the real robot is future work.
 
 ## Paper
 
-> Ecevit, O., Eser, G. C., Lotfi, B., Ünver, H. Ö. (2026). **"Development of Model Predictive Controlled 12-DoF Bipedal Robot."** In *Proceedings of the 21st International Conference on Machine Design and Production (UMTIK 2026)*, pp. 216–235, Istanbul, Türkiye. [Proceedings PDF](https://2026.umtik.com/files/Proceedings/UMTIK_2026_Proceedings.pdf)
+Ecevit, O., Eser, G. C., Lotfi, B., Ünver, H. Ö. (2026). "Development of Model Predictive Controlled 12-DoF Bipedal Robot." In *Proceedings of the 21st International Conference on Machine Design and Production (UMTIK 2026)*, pp. 216–235, Istanbul, Türkiye. [Proceedings PDF](https://2026.umtik.com/files/Proceedings/UMTIK_2026_Proceedings.pdf)
 
-## My Contributions
+## My part
 
-I was responsible for the main software and control development of GO2B:
+I did most of the software and control work:
 
-- Python and MuJoCo simulation environment
-- ZMP preview-control pipeline and online LQR stabilization
-- DCM-based corrective foot placement
-- Analytical inverse kinematics for the 6-DoF legs
-- Embedded software for the physical robot; IMU and foot-contact sensing integration and calibration
-- Telemetry, data-logging and experiment tools; running and analyzing the experiments
-- Technical figures and results; the complete conference paper and final manuscript
-- Refactoring, documenting and maintaining the public codebase
+- the Python/MuJoCo simulation
+- ZMP preview control and the online LQR stabilizer
+- DCM-based foot placement for push recovery
+- analytical inverse kinematics of the 6-DoF legs
+- embedded software on the real robot, IMU and foot contact sensors
+- the experiments, figures and writing the paper
 
-The publication was produced with the technical, academic and supervisory contributions of all listed authors; the manuscript was written by Giray Cevher Eser.
+The paper was done together with all the authors listed above.
 
----
+## How it works
 
-## Features
-
-- **Two-phase control:** offline ZMP preview control (LIPM + DARE) plans the CoM; an online LQR stabilizer corrects balance in real time.
-- **DCM push recovery:** moves the next foot landing toward the capture point; keeps walking after a 15 N lateral push at any moment of the step.
-- **Whole-body control:** `main_wbc.py` sends joint **torques** from a 1 kHz quadratic program (dynamics, contact forces, friction, torque limits); the true CoM follows the plan within about 3 mm RMS.
-- **Turning and sideways walking:** a footstep planner with a double-support phase walks routes (90° turn, closed square, 180° spin, sideways) and ends within 0.5° of the planned heading.
-- **Push-robustness benchmark:** `tools/push_benchmark.py` pushes each controller at five moments of the step and reports how often it keeps walking.
-- **Rough-terrain walking:** `main_terrain.py` walks over forest-floor-like ground with terrain-aware swing, slope-adapted feet and an ankle balance loop.
-- **Analytical IK**, push visualization, video recording with footprints, telemetry plots, and 68 automated tests on GitHub Actions.
-
-## How It Works
-
-The robot is modeled as a point mass at constant height $z_c$ (LIPM):
+The robot is modeled as a point mass at a constant height $z_c$ (linear inverted pendulum, LIPM):
 
 $$\ddot{x} = \omega^2 (x - p), \qquad \omega = \sqrt{g / z_c}$$
 
-where $x$ is the centre of mass (CoM) and $p$ the zero-moment point (ZMP), which must stay inside the foot. **Preview control** plans the CoM so that the ZMP follows the footsteps ahead. When the robot is pushed, the **divergent component of motion** (capture point)
+Here $x$ is the center of mass (CoM) and $p$ is the zero moment point (ZMP), which has to stay inside the foot. Preview control plans the CoM so that the ZMP follows the footsteps that are coming. When the robot is pushed, the capture point
 
 $$\xi = x + \dot{x} / \omega$$
 
-jumps away from the foot, and the controller moves the next footstep toward it. Analytical **inverse kinematics** turns the CoM and foot targets into 12 joint angles.
+moves away from the foot, and the controller moves the next footstep toward it. Inverse kinematics turns the CoM and foot targets into 12 joint angles.
 
 ```mermaid
 flowchart LR
@@ -79,128 +61,107 @@ flowchart LR
     end
 ```
 
----
+Later I also added a whole-body controller (`main_wbc.py`). Instead of joint angles it sends torques. Every millisecond a QP picks joint accelerations and contact forces so that the real CoM follows the plan, while respecting the robot dynamics, friction and torque limits. There is also a footstep planner for turning and sideways steps. The derivations are in [`docs/wbc_tr.md`](docs/wbc_tr.md) (in Turkish).
 
-## Quick Start
+## How to run
 
-Python 3.10 or newer.
+Python 3.10+.
 
 ```bash
 git clone https://github.com/giraycevher/12-DoF-Bipedal-Robot.git
 cd 12-DoF-Bipedal-Robot
 pip install -r requirements.txt
 
-python main.py                               # flat-ground walking (viewer)
-python main.py --push 30 --push-axis lat     # 30 N lateral push at t = 6 s
-python main.py --push 30 --push-viz ball     # push with a real ball impact
+python main.py                               # walking on flat ground
+python main.py --push 30 --push-axis lat     # 30 N side push at t = 6 s
 python main_wbc.py                           # whole-body torque control
-python main_wbc.py --route square            # walk a closed square (also: turn, spin, side)
-python main_wbc.py --turn 90 --steps 12      # any turn / --side mix
-python tools/push_benchmark.py               # push-robustness benchmark (~20 min)
+python main_wbc.py --route square            # also: turn, spin, side
 python main_terrain.py --rough 1.0           # rough terrain
-python main.py --headless --record walk.mp4  # no window, record a video
-python -m pytest                             # automated tests
+python tools/push_benchmark.py               # push test (~20 min)
+python -m pytest
 ```
 
-Every script accepts `--headless`, `--time`, `--record FILE.mp4` and `--help`. All gains and limits are in `config/parameters.py`.
+All scripts have `--headless`, `--record FILE.mp4` and `--help`. Gains and limits are in `config/parameters.py`. If recording fails on Linux without a display, set `MUJOCO_GL=egl`.
 
 ```
-├── main.py / main_terrain.py / main_wbc.py   # entry points
-├── robot_walk.xml                            # MuJoCo model (full CAD meshes, 2.99 kg)
-├── config/parameters.py                      # every tunable number
-├── kinematics/leg_ik.py                      # analytical IK / FK
-├── controllers/                              # preview control, DCM, whole-body control, QP solver
-├── planners/                                 # footstep planners: flat, turning + double support, terrain
-├── sim/                                      # MuJoCo wrapper, terrain generator
-├── tools/push_benchmark.py                    # push-robustness benchmark
+├── main.py, main_terrain.py, main_wbc.py
+├── robot_walk.xml            # MuJoCo model (2.99 kg)
+├── config/parameters.py
+├── kinematics/leg_ik.py
+├── controllers/              # preview control, DCM, whole-body control, QP solver
+├── planners/                 # footstep planners
+├── sim/                      # MuJoCo wrapper, terrain generator
+├── tools/push_benchmark.py
 ├── utils/ tests/ docs/ assets/
 ```
-
----
 
 ## Results
 
 ### Flat ground (`main.py`)
 
-Undisturbed walking covers 0.72 m in 14 s. With a 30 N, 0.1 s lateral push the robot keeps walking with DCM on and falls with `--no-dcm`.
+Without disturbance the robot walks 0.72 m in 14 s. With a 30 N, 0.1 s side push it keeps walking when DCM is on, and falls with `--no-dcm`.
 
-| Undisturbed | 30 N lateral push |
+| No push | 30 N side push |
 | :---: | :---: |
 | ![Scenario 1 graph](assets/result1.png) | ![Scenario 2 graph](assets/result2.png) |
 
 ### Whole-body control (`main_wbc.py`)
 
-Every millisecond a QP chooses joint accelerations and sole-corner contact forces so that the **true** CoM follows the plan, subject to the floating-base dynamics, friction cones and motor torque limits; the resulting torques go to the motors. It is solved in about 1 ms by a small built-in ADMM solver. The footstep planner puts a **double-support phase** (20 % of each step) between steps, so the weight moves to the new foot while both feet are down, and every step can **turn** or **step sideways**. Step-by-step derivations with numerical examples (Turkish): [`docs/wbc_tr.md`](docs/wbc_tr.md).
-
-| Scenario | Outcome | True-CoM error (RMS / max) | Peak torque |
+| Test | Result | CoM error (RMS / max) | Peak torque |
 | --- | --- | --- | --- |
-| Standing 6 s | stayed up | 0.9 / 1.8 mm | 6 % |
-| 20 × 4 cm steps | walked 0.80 m (plan 0.80 m) | 3.0 / 4.7 mm | 35 % |
-| 20 × 6 cm steps | walked 1.20 m (plan 1.20 m) | 3.3 / 5.1 mm | 35 % |
-| `--route turn` (90° left) | heading error 0.0°, end point within 5 mm | 2.8 / 4.7 mm | 35 % |
-| `--route spin` (180° on the spot) | heading error 0.1° | 2.5 / 4.7 mm | 35 % |
-| `--route square` (closed loop) | heading error 0.5°, back within 5 mm of the start | 3.0 / 4.7 mm | 35 % |
-| `--route side` (sideways and back) | back within 5 mm | 2.7 / 5.2 mm | 39 % |
+| Standing 6 s | stayed up | 0.9 / 1.8 mm | 6% |
+| 20 × 4 cm steps | walked 0.80 m | 3.0 / 4.7 mm | 35% |
+| 20 × 6 cm steps | walked 1.20 m | 3.3 / 5.1 mm | 35% |
+| 90° turn | heading error 0.0° | 2.8 / 4.7 mm | 35% |
+| 180° turn on the spot | heading error 0.1° | 2.5 / 4.7 mm | 35% |
+| Square route | back within 5 mm of the start | 3.0 / 4.7 mm | 35% |
+| Sideways and back | back within 5 mm | 2.7 / 5.2 mm | 39% |
 
-### Push-robustness benchmark
+### Push test
 
-A push of 0.1 s is applied at 5 moments spread over one step period (a push at lift-off is much harder than one before touchdown); the table gives how often the robot keeps walking. 180 runs, `python tools/push_benchmark.py`.
+A 0.1 s side push is applied at 5 different moments of a step, and the table shows how often the robot keeps walking (`tools/push_benchmark.py`).
 
-| Lateral push | 5 N | 10 N | 15 N | 20 N | 25 N | 30 N |
+| Side push | 5 N | 10 N | 15 N | 20 N | 25 N | 30 N |
 | --- | --- | --- | --- | --- | --- | --- |
-| IK + servos + DCM stepping (`main.py`) | 100 % | 100 % | 100 % | 40 % | 40 % | 40 % |
-| WBC + double support (`main_wbc.py`) | 100 % | 100 % | 40 % | 20 % | 20 % | 20 % |
-| WBC, no double support (`--ds-ratio 0`) | 100 % | 60 % | 0 % | 0 % | 0 % | 20 % |
-
-Forward pushes: all three keep walking at 10 N and fall from 15 N.
+| IK + servos + DCM (`main.py`) | 100% | 100% | 100% | 40% | 40% | 40% |
+| WBC with double support | 100% | 100% | 40% | 20% | 20% | 20% |
+| WBC without double support | 100% | 60% | 0% | 0% | 0% | 20% |
 
 ![Push benchmark](assets/push_benchmark.png)
 
-The double-support phase is what makes the torque controller robust to 10 N at any moment. The stiff position-controlled walker is still more robust to larger lateral pushes; the WBC needs step timing adaptation for those (see the roadmap).
+The double support phase makes a big difference for the WBC. But the simple position-controlled walker is still better against big side pushes. The WBC would need step timing adaptation for that.
 
 ### Rough terrain (`main_terrain.py`)
 
-24 steps of 3 cm at 0.9 s per step. The controller adds terrain-aware swing, slope-adapted foot orientation, early touchdown and an ankle balance loop. Methods note (Turkish): [`docs/rough_terrain_methods.pdf`](docs/rough_terrain_methods.pdf); code guide: [`docs/code_guide_tr.pdf`](docs/code_guide_tr.pdf).
+24 steps of 3 cm, 0.9 s per step. For this I added terrain-aware swing, foot orientation that follows the slope and an ankle balance loop. Notes (in Turkish): [`docs/rough_terrain_methods.pdf`](docs/rough_terrain_methods.pdf), [`docs/code_guide_tr.pdf`](docs/code_guide_tr.pdf).
 
-| Experiment | Result |
+| Terrain | Result |
 | --- | --- |
-| Flat, `--rough 0.3`, `--rough 0.6` | walked, 0.68 m |
+| Flat, `--rough 0.3`, `--rough 0.6` | walked 0.68 m |
 | `--rough 1.0`, 6 terrains | 6 / 6 walked |
 | `--rough 1.5`, 3 terrains | 3 / 3 walked |
 | `--rough 2.0` | fell |
-| `--rough 1.0 --blind` (no height map) | walked, 0.65 m |
+| `--rough 1.0 --blind` (no height map) | walked 0.65 m |
 
 ![Rough-terrain result](assets/rough_terrain_result.png)
 
----
-
 ## Hardware
 
-| Subsystem | Choice |
+| | |
 | --- | --- |
-| Processing | Teensy 4.1 (500 Hz stabilization loop) |
-| Actuation | ST series serial bus servos (e.g. ST 3025) |
-| Sensing | MPU6050 IMU; FSR foot pads for ground force and ZMP |
+| Processor | Teensy 4.1 (500 Hz loop) |
+| Actuators | ST series serial bus servos (ST 3025) |
+| Sensors | MPU6050 IMU, FSR pads under the feet |
 
 ![Prototype](assets/prototype.jpeg)
 
-## Limitations and Roadmap
+## Limitations and next steps
 
-- Simulation only, MuJoCo only; actuator dynamics and sensor noise are not modeled in detail.
-- The terrain controller reads the ground height from the simulator.
-- The WBC falls after lateral pushes above 15 N at most moments of the step: with a 0.36 s swing the capture-point error grows about 13 times (e^(ωT)) before the next touchdown. Moving the landing point alone did not help in tests.
+- Only simulation, only MuJoCo. Actuator dynamics and sensor noise are not modeled in detail.
+- The terrain controller gets the ground height from the simulator.
+- The WBC falls after side pushes above 15 N. With a 0.36 s swing the capture point error grows about 13 times before the next step lands, and moving the foot alone was not enough.
 
-Next: step timing adaptation and hip strategy for the WBC, faster terrain gait, perception-based height map, actuator and sensor models, processor-in-the-loop on a Teensy 4.1, firmware release and sim-to-real validation.
-
-## Troubleshooting
-
-| Problem | What to try |
-| --- | --- |
-| No window (remote server, WSL, CI) | Use `--headless`. |
-| Recording fails on Linux without a display | Set `MUJOCO_GL=egl` or `osmesa`, or run under `xvfb-run`. |
-| Simulation too slow or too fast | `--speed 1.0` = real time, `0` = as fast as possible. |
-
----
+Next: step timing adaptation for the WBC, a real height map from sensors, actuator and sensor models, running the controller on the Teensy, and testing on the real robot.
 
 ## Citation
 
