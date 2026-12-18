@@ -26,7 +26,7 @@ Simulation-only release: the firmware is not included and sim-to-real transfer i
 
 ## Paper
 
-> Ünver, H. Ö., Lotfi, B., Eser, G. C., Ecevit, O. (2026). **"Development of Model Predictive Controlled 12-DoF Bipedal Robot: A Two-Phase Control Architecture Tailored for Low-Budget Bipedal Systems."** *21st International Conference on Machine Design and Production (UMTIK 2026), Istanbul, Türkiye.* [PDF](assets/Development_of_Model_Predictive_Controlled_12-DoF_Bipedal_Robot.pdf)
+> Ecevit, O., Eser, G. C., Lotfi, B., Ünver, H. Ö. (2026). **"Development of Model Predictive Controlled 12-DoF Bipedal Robot."** In *Proceedings of the 21st International Conference on Machine Design and Production (UMTIK 2026)*, pp. 216–235, Istanbul, Türkiye. [Proceedings PDF](https://2026.umtik.com/files/Proceedings/UMTIK_2026_Proceedings.pdf)
 
 ## My Contributions
 
@@ -221,12 +221,15 @@ Next: step timing adaptation and hip strategy for the WBC, faster terrain gait, 
 ## Citation
 
 ```bibtex
-@inproceedings{unver2026go2b,
-  title     = {Development of Model Predictive Controlled 12-DoF Bipedal Robot: A Two-Phase Control Architecture Tailored for Low-Budget Bipedal Systems},
-  author    = {{\"U}nver, Hakk{\i} {\"O}zg{\"u}r and Lotfi, B. and Eser, Giray Cevher and Ecevit, O.},
-  booktitle = {21st International Conference on Machine Design and Production (UMTIK)},
+@inproceedings{ecevit2026go2b,
+  title     = {Development of Model Predictive Controlled 12-DoF Bipedal Robot},
+  author    = {Ecevit, Ozan and Eser, Giray Cevher and Lotfi, Bahram and {\"U}nver, Hakk{\i} {\"O}zg{\"u}r},
+  booktitle = {Proceedings of the 21st International Conference on Machine Design and Production (UMTIK 2026)},
+  pages     = {216--235},
   year      = {2026},
-  address   = {Istanbul, T{\"u}rkiye}
+  publisher = {Middle East Technical University},
+  address   = {Istanbul, T{\"u}rkiye},
+  url       = {https://2026.umtik.com/files/Proceedings/UMTIK_2026_Proceedings.pdf}
 }
 ```
 
