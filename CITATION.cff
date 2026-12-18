@@ -16,19 +16,26 @@ keywords:
   - push recovery
 preferred-citation:
   type: conference-paper
-  title: "Development of Model Predictive Controlled 12-DoF Bipedal Robot: A Two-Phase Control Architecture Tailored for Low-Budget Bipedal Systems"
+  title: "Development of Model Predictive Controlled 12-DoF Bipedal Robot"
   authors:
-    - family-names: Ünver
-      given-names: Hakkı Özgür
-    - family-names: Lotfi
-      given-names: B.
+    - family-names: Ecevit
+      given-names: Ozan
     - family-names: Eser
       given-names: Giray Cevher
-    - family-names: Ecevit
-      given-names: O.
-  collection-title: "21st International Conference on Machine Design and Production (UMTIK 2026)"
+    - family-names: Lotfi
+      given-names: Bahram
+    - family-names: Ünver
+      given-names: Hakkı Özgür
+  collection-title: "Proceedings of the 21st International Conference on Machine Design and Production (UMTIK 2026)"
   conference:
     name: "UMTIK 2026"
     city: Istanbul
     country: TR
+    date-start: 2026-08-19
+    date-end: 2026-08-21
+  publisher:
+    name: "Middle East Technical University"
+  start: 216
+  end: 235
   year: 2026
+  url: "https://2026.umtik.com/files/Proceedings/UMTIK_2026_Proceedings.pdf"

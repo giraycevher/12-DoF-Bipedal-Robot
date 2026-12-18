@@ -667,101 +667,7 @@ dayanır (çift destek olmadan bu oran %60 idi).
 
 ---
 
-## 11. Sera senaryosu
-
-`python main_wbc.py --scenario greenhouse` robotu düz zemin yerine
-prosedürel olarak üretilmiş bir domates serasında yürütür
-(`scenes/greenhouse.py`, `scenes/scenario.py`). Sahne yalnızca görseldir:
-bitkiler, borular ve kasalar robotla çarpışmaz (contype 0), robot düz beton
-ve zemin örtüsü üzerinde yürür.
-
-### 11.1 Sahne nasıl üretilir?
-
-Dış kaynaktan model ya da doku indirilmez; her şey bir tohum (seed = 7)
-ile Python'da üretilir ve `assets/greenhouse/` klasörüne yazılır (ilk
-çalıştırmada yaklaşık 7 s, sonra önbellekten).
-
-- **Bitkiler:** 4 farklı domates bitkisi üretilir ve 120 kez farklı yaw
-  açısıyla yerleştirilir. Her bitkide yatırılmış gövde, ipe sarılan dik
-  gövde, bileşik yapraklar (alt kısım yapraksız), yüksekliğe göre olgunlaşan
-  meyve salkımları ve tepede çiçekler vardır.
-- **Altyapı:** film kaplı yükseltilmiş yataklar, damla sulama boruları,
-  boru-ray ısıtma hatları, çelik dikmeler, oluklar, kafes kirişler, çatı
-  çıtaları, hasat kasaları, el arabası ve sarı yapışkan tuzaklar.
-- **Dokular:** beton, zemin örtüsü, film, toprak, yaprak damarları,
-  galvaniz, ahşap ve gökyüzü küpü periyodik spektral gürültüden üretilir.
-
-**Spektral gürültü.** Her frekans k = (k_x, k_y) için rastgele bir faz
-φ_k seçilir ve genlik bir kuvvet yasasıyla verilir:
-
-```
-A(k) = |k|^(−β/2)
-n(x) = Re{ IFFT[ A(k) · e^(iφ_k) ] }
-n ← (n − ortalama) / std
-```
-
-1. IFFT yalnızca tam periyotlu sinüslerin toplamıdır, bu yüzden doku
-   kenarlarda kendine eklenir (dikiş görünmez).
-2. β büyüdükçe yüksek frekansların payı azalır ve doku yumuşar.
-3. Son satır dokuyu sıfır ortalama, birim standart sapmaya getirir; renk
-   bu değerden eşlenir.
-
-**Sayısal örnek.** β = 2 ise A(k) = 1/|k|. |k| = 1 dalgasının genliği 1,
-|k| = 4 dalgasınınki 0.25'tir: dört kat ince desen dört kat zayıf kalır.
-Beton için bu, büyük lekeler üzerinde hafif ince bir pürüz verir.
-
-### 11.2 Rota nasıl çözülür?
-
-Devriye 6 bölümden oluşur: koridor 1 → sola 90° dönüş → ana yol → sola 90°
-dönüş → koridor 2 → yerinde 90° dönüş (bitki sırasına bakmak için). Düz
-bölümlerin adım sayıları elle verilmez; seranın ölçülerinden çözülür.
-
-1. Dönüş 8 adımdır; her adım 0.6L = 0.03 m ileri gider ve 11.25° döner.
-   Adım k'nın ortasındaki yön ψ_m = (k + 0.5) · 11.25° olduğundan dönüşün
-   yer değiştirmesi:
-
-```
-Δ = Σ_{k=0}^{7} 0.03 · (sin ψ_m, cos ψ_m)
-```
-
-2. Hedef, ikinci dönüşün sonunda gövde çizgisinin ana yolun orta çizgisinde
-   (y = −1.95 m) olmasıdır. Yürüme çerçevesinde bu fwd = hip_y − y değeridir.
-3. n = 0, 1, 2, … denenir ve `n · L + Δ_fwd` değeri hedefe en yakın olan
-   seçilir. Aynı yöntem ana yol için (koridor 2 orta çizgisi, x = 1.2 m) ve
-   koridor 2 için (durma noktası, y = −0.20 m) tekrarlanır.
-
-**Sayısal örnek.** L = 0.05 m, hip_y = 0.0677 m.
-
-```
-hedef fwd = 0.0677 − (−1.95) = 2.0177 m
-Δ         = (0.1530, 0.1530) m      (8 adımın toplamı)
-n = 37 :  37 · 0.05 + 0.1530 = 2.0030 m   hata 14.7 mm
-n = 38 :  38 · 0.05 + 0.1530 = 2.0530 m   hata 35.3 mm
-```
-
-n₁ = 37 seçilir. Aynı hesap ana yol için n₂ = 18, koridor 2 için n₃ = 32
-verir. Toplam 109 komut; adımlar 0.05 m olduğu için hata en fazla yarım
-adımdır (25 mm). Ölçülen bitiş noktası plandan 5 mm içindedir.
-
-### 11.3 Rüzgâr darbesi ve sonuç
-
-Koridor 2'nin yaklaşık ortasında (adım 71 + ⌊0.45 · 32⌋ = 85, adımın
-%15'inde) yan havalandırmadan gelen bir rüzgâr darbesi gövdeye 0.1 s
-boyunca −x yönünde (robota göre yana) kuvvet uygular.
-
-| Darbe | Sonuç | Yön hatası | CoM hatası (RMS / maks) |
-|---|---|---|---|
-| Yok | yürüdü, bitişe 5 mm içinde | −0.3° | 3.3 / 4.8 mm |
-| 5 N (varsayılan) | yürüdü, bitişe 5 mm içinde | −0.3° | 3.4 / 10.1 mm |
-| 8 N | t = 40.0 s'de düştü | – | – |
-
-8 N'lik darbe, 0.05 m'lik kısa adımlar ve adımın bu anı için fazladır;
-itme kıyaslamasındaki %100 sonuç (10 N) 0.04–0.06 m adımlarda ve düz
-yürüyüşte ölçülmüştü. Darbenin büyüklüğü `--gust` ile değiştirilebilir.
-
----
-
-## 12. Kod haritası
+## 11. Kod haritası
 
 | Dosya | İçerik |
 |---|---|
@@ -772,9 +678,7 @@ yürüyüşte ölçülmüştü. Darbenin büyüklüğü `--gust` ile değiştiri
 | `controllers/qp_solver.py` | ADMM QP çözücüsü |
 | `sim/mujoco_interface.py` | Kütle matrisi, bias kuvvetleri, Jacobian'lar, tork modu (yeni metotlar) |
 | `config/parameters.py` | `WBCConfig`: tüm kazançlar ve ağırlıklar |
-| `scenes/greenhouse.py`, `scenes/meshgen.py`, `scenes/textures.py` | Prosedürel sera: mesh'ler, dokular, MJCF |
-| `scenes/scenario.py` | Sera devriyesi: rota çözümü, rüzgâr darbesi, kamera ve altyazılar |
-| `tests/test_wbc.py`, `tests/test_qp_solver.py`, `tests/test_footstep_planner.py`, `tests/test_greenhouse.py` | Otomatik testler |
+| `tests/test_wbc.py`, `tests/test_qp_solver.py`, `tests/test_footstep_planner.py` | Otomatik testler |
 
 **Önerilen okuma sırası:** `WBCConfig` → `qp_solver.py` (yalnızca açıklama
 bloğu) → `wbc.py` içinde `compute` → `_dcm_com_law` → `main_wbc.py` döngüsü.

@@ -49,9 +49,3 @@ def test_wbc_walks_from_another_folder(tmp_path):
     out = _run(["--time", "3"], tmp_path)
     assert out.returncode == 0, out.stderr[-2000:]
     assert "WALKED / STAYED UP" in out.stdout
-
-
-def test_greenhouse_scenario_starts_walking(tmp_path):
-    out = _run(["--scenario", "greenhouse", "--time", "5", "--quiet"], tmp_path)
-    assert out.returncode == 0, out.stderr[-2000:]
-    assert "WALKED / STAYED UP" in out.stdout
