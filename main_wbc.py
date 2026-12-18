@@ -28,8 +28,6 @@ Usage (works from any folder)
     python main_wbc.py --route square           # closed square loop
     python main_wbc.py --turn 45 --side 0.01    # any mix of turn / sideways steps
     python main_wbc.py --record wbc_walk.mp4    # video (needs imageio-ffmpeg)
-    python main_wbc.py --scenario greenhouse    # patrol through a tomato greenhouse
-    python main_wbc.py --scenario greenhouse --headless --record patrol.mp4
 
 Every step has a double-support phase (--ds-ratio) in which the ZMP moves
 from the old stance foot to the new one while both feet are down.
@@ -62,8 +60,7 @@ from controllers.preview_controller import ZMPPreviewController
 from controllers.wbc import FootState, Reference, RobotState, WholeBodyController
 from kinematics.leg_ik import LegKinematics
 from planners.footstep_planner import ROUTES, FootstepPlanner, StepCommand, fwd_dir, lat_dir, route
-from scenes.scenario import SCENARIOS
-from sim.mujoco_interface import MujocoRobot, VideoRecorder, draw_force, draw_push
+from sim.mujoco_interface import MujocoRobot, VideoRecorder, draw_push
 from utils.data_logger import TelemetryLogger
 
 
@@ -112,15 +109,6 @@ def draw_route(scn, footprints, trail):
         scn.ngeom += 1
 
 
-def smooth_camera(cur, want, a):
-    """First-order low-pass on the camera so the gait sway does not shake it."""
-    da = (want["azimuth"] - cur["azimuth"] + 180.0) % 360.0 - 180.0
-    return dict(lookat=(1 - a) * np.asarray(cur["lookat"]) + a * np.asarray(want["lookat"]),
-                distance=(1 - a) * cur["distance"] + a * want["distance"],
-                azimuth=cur["azimuth"] + a * da,
-                elevation=(1 - a) * cur["elevation"] + a * want["elevation"])
-
-
 def build_commands(args):
     """Step commands from the CLI: a named route, or --steps straight steps
     with the total --turn spread evenly and --side per step."""
@@ -142,8 +130,7 @@ def build_arg_parser(sim: SimConfig, wcfg: WBCConfig) -> argparse.ArgumentParser
     ap.add_argument("--headless", action="store_true")
     ap.add_argument("--xml", default=sim.robot.xml_path)
     ap.add_argument("--stand", action="store_true", help="balance in place, take no steps")
-    ap.add_argument("--step-len", type=float, default=None,
-                    help=f"step length [m] (default {sim.gait.step_len}, 0.05 in a scenario)")
+    ap.add_argument("--step-len", type=float, default=sim.gait.step_len)
     ap.add_argument("--step-time", type=float, default=sim.gait.step_time * sim.gait.dt_mpc,
                     help="duration of one step [s]")
     ap.add_argument("--steps", type=int, default=sim.gait.n_steps)
@@ -151,12 +138,6 @@ def build_arg_parser(sim: SimConfig, wcfg: WBCConfig) -> argparse.ArgumentParser
                     help="fraction of each step spent in double support (0 = none)")
     ap.add_argument("--route", default=None, choices=ROUTES,
                     help="named footstep route (overrides --steps/--turn/--side)")
-    ap.add_argument("--scenario", default=None, choices=sorted(SCENARIOS),
-                    help="run a scenario in a detailed environment (scene, route, events, camera)")
-    ap.add_argument("--rebuild-scene", action="store_true",
-                    help="regenerate the scenario's meshes and textures")
-    ap.add_argument("--gust", type=float, default=5.0,
-                    help="scenario: side-vent gust force [N] (0 = none)")
     ap.add_argument("--turn", type=float, default=0.0,
                     help="total heading change over --steps [deg], + = left (counter-clockwise)")
     ap.add_argument("--side", type=float, default=0.0,
@@ -216,15 +197,7 @@ def main(argv=None):
     args = build_arg_parser(sim, wcfg).parse_args(argv)
     rcfg, gait = sim.robot, sim.gait
     rcfg.xml_path = args.xml
-    if args.step_len is None:
-        args.step_len = 0.05 if args.scenario else gait.step_len
     gait.step_len = args.step_len
-    scenario = None
-    if args.scenario:
-        scenario = SCENARIOS[args.scenario](rcfg, step_len=args.step_len,
-                                             gust_force=args.gust)
-        rcfg.xml_path = scenario.build_scene(force=args.rebuild_scene)
-        args.push = 0.0                     # the scenario brings its own disturbance
     gait.step_time = max(10, int(round(args.step_time / gait.dt_mpc)))
     wcfg.com_kp = args.com_kp
     wcfg.com_kd = 2.0 * math.sqrt(args.com_kp)        # critical damping
@@ -277,13 +250,12 @@ def main(argv=None):
     wbc = WholeBodyController(wcfg, robot.torque_limits[:, 0], robot.torque_limits[:, 1])
 
     # The LIPM height is the height of the TRUE CoM (the IK walker uses the hip).
-    commands = scenario.commands if scenario else build_commands(args)
+    commands = build_commands(args)
     T_step = gait.step_time * gait.dt_mpc
     planner = FootstepPlanner(commands, gait.half_stance, T_step, args.ds_ratio,
                               start_time=gait.initial_delay * gait.dt_mpc,
                               dt=gait.dt_mpc, n_preview=gait.n_preview)
-    tail = 3.0 if scenario else 2.0
-    sim.max_time = args.time if args.time is not None else max(sim.max_time, planner.end_time + tail)
+    sim.max_time = args.time if args.time is not None else max(sim.max_time, planner.end_time + 2.0)
     preview_lat = ZMPPreviewController(gait.dt_mpc, z_com, gait.n_preview)
     preview_fwd = ZMPPreviewController(gait.dt_mpc, z_com, gait.n_preview)
     preview_lat.reset(com0_w[0])
@@ -294,7 +266,7 @@ def main(argv=None):
     print(f"robot mass   : {robot.robot_mass:.3f} kg   CoM height {z_com * 1000:.1f} mm"
           f"   (LIPM omega = {math.sqrt(9.81 / z_com):.2f} rad/s)")
     print(f"controller   : whole-body QP, torque mode, {1 / dt:.0f} Hz")
-    print(f"gait         : {planner.n_steps} steps ({args.scenario or args.route or 'custom'}),"
+    print(f"gait         : {planner.n_steps} steps ({args.route or 'custom'}),"
           f" {T_step:.2f} s/step, double support {planner.T_ds * 1000:.0f} ms,"
           f" heading change {math.degrees(planner.final_heading):+.0f} deg")
 
@@ -337,12 +309,6 @@ def main(argv=None):
     ticks_per_mpc = max(1, int(round(gait.dt_mpc / dt)))
     sub = 0                                     # sim steps since the last tick
     t_start = robot.time                        # plan time 0
-    if scenario:
-        scenario.attach(planner, t_start)
-        print(f"scenario     : {args.scenario}, {len(scenario.commands)} steps of"
-              f" {args.step_len * 100:.0f} cm, gust at t = {scenario.gust_time:.1f} s")
-        print(scenario.describe())
-        cam_state = None
     s_lat0 = s_lat1 = preview_lat.state.copy()
     s_fwd0 = s_fwd1 = preview_fwd.state.copy()
     contact_hold = [True, True]
@@ -362,9 +328,6 @@ def main(argv=None):
             t = robot.time
             robot.clear_push()
             pushing = bool(args.push) and args.push_time < t < args.push_time + 0.1
-            gust = scenario.gust_force_at(t) if scenario else None
-            if gust is not None:
-                robot.data.xfrc_applied[robot.torso_id, :3] = gust
             if args.push and args.push_viz == "ball":
                 if not ball_fired and t >= args.push_time:
                     ball_fired = robot.launch_projectile(args.push_axis, args.push, 0.1) is not None
@@ -515,38 +478,21 @@ def main(argv=None):
                     arrow_alpha = 1.0
                 elif args.push_time <= t < args.push_time + 0.7:
                     arrow_alpha = 1.0 - (t - args.push_time - 0.1) / 0.6
-            if scenario:
-                tg = t - scenario.gust_time
-                arrow_alpha = 1.0 if 0 <= tg < 0.1 else (
-                    max(0.0, 1.0 - (tg - 0.1) / 0.8) if tg >= 0 else 0.0)
 
             if recorder is not None and robot.time >= next_frame:
                 next_frame += 1.0 / max(1, args.fps)
-                caption = None
-                if scenario:
-                    want = scenario.camera(t, com[:2], plan.heading)
-                    cam_state = want if cam_state is None else smooth_camera(cam_state, want, 0.2)
-                    recorder.view(robot.data, **cam_state)
-                    caption = scenario.caption(t)
-                else:
-                    recorder.follow(robot.data, **cam_kw)
+                recorder.follow(robot.data, **cam_kw)
                 if args.footprints:
                     com_trail.append(np.array([com[0], com[1], 0.003]))
                     draw_route(recorder.scene, footprints, com_trail[::3])
                 if arrow_alpha > 0:
-                    if scenario:
-                        draw_force(recorder.scene, robot, scenario.gust.force, arrow_alpha)
-                    else:
-                        draw_push(recorder.scene, robot, args.push_axis, args.push,
-                                  arrow_alpha, reset=False)
-                recorder.write(caption=caption)
+                    draw_push(recorder.scene, robot, args.push_axis, args.push,
+                              arrow_alpha, reset=False)
+                recorder.write()
 
             if viewer is not None and robot.time >= next_sync:
                 next_sync += sim.view_dt
-                if scenario:
-                    viewer.user_scn.ngeom = 0
-                    draw_force(viewer.user_scn, robot, scenario.gust.force, arrow_alpha)
-                elif args.push_viz == "arrow":
+                if args.push_viz == "arrow":
                     draw_push(viewer.user_scn, robot, args.push_axis, args.push,
                               arrow_alpha, reset=True)
                 viewer.sync()
@@ -586,13 +532,8 @@ def main(argv=None):
     if args.dump:
         np.savez(args.dump, **{k: np.asarray(v) for k, v in log.items()})
         print(f"log written  : {args.dump}")
-    if scenario:
-        print(f"gust         : {np.linalg.norm(scenario.gust.force):.0f} N for"
-              f" {scenario.gust.duration:.1f} s at t = {scenario.gust_time:.2f} s")
     if not args.no_plot:
-        push_t = scenario.gust_time if scenario else args.push_time
-        push_f = float(np.linalg.norm(scenario.gust.force)) if scenario else args.push
-        if telemetry.plot(args.plot, push_time=push_t, push_force=push_f):
+        if telemetry.plot(args.plot, push_time=args.push_time, push_force=args.push):
             print(f"plot         : {args.plot}")
     return exit_reason, telemetry
 
