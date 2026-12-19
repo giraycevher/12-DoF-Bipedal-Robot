@@ -20,7 +20,7 @@ def test_model_loads():
     m = mujoco.MjModel.from_xml_path(str(PROJECT_ROOT / "robot_walk.xml"))
     tid = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, "torso")
     assert m.nu == 12
-    assert 2.5 < m.body_subtreemass[tid] < 3.5
+    assert 1.2 < m.body_subtreemass[tid] < 1.7
 
 
 def test_main_runs_from_another_folder(tmp_path):

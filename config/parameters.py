@@ -58,16 +58,18 @@ class RobotConfig:
         default_factory=lambda: np.array([1.0, 1.0, -1.0, 1.0, -1.0, -1.0]))
 
     q_min: np.ndarray = field(
-        default_factory=lambda: np.array([-0.60, -0.80, -1.80, -0.05, -1.50, -0.80]))
+        default_factory=lambda: np.array([-0.60, -0.80, -1.00, -0.05, -0.95, -0.80]))
     q_max: np.ndarray = field(
-        default_factory=lambda: np.array([+0.60, +0.80, +1.80, +2.60, +1.50, +0.80]))
+        default_factory=lambda: np.array([+0.60, +0.80, +1.80, +2.30, +1.50, +0.80]))
 
+    # Ranges in which the CAD parts do not run into each other
+    # (cad/check_interference.py checks them).
     joint_limits: Dict[str, Tuple[float, float]] = field(default_factory=lambda: {
         "hip_yaw": (-0.60, 0.60),
         "hip_roll": (-0.80, 0.80),
-        "hip_pitch": (-1.80, 1.80),
-        "knee": (-0.05, 2.60),
-        "ankle_pitch": (-1.50, 1.50),
+        "hip_pitch": (-1.00, 1.80),
+        "knee": (-0.05, 2.30),
+        "ankle_pitch": (-0.95, 1.50),
         "ankle_roll": (-0.80, 0.80),
     })
 

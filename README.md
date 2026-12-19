@@ -85,7 +85,8 @@ All scripts have `--headless`, `--record FILE.mp4` and `--help`. Gains and limit
 
 ```
 ├── main.py, main_terrain.py, main_wbc.py
-├── robot_walk.xml            # MuJoCo model (2.99 kg)
+├── robot_walk.xml            # MuJoCo model built from the CAD (1.41 kg)
+├── cad/                      # CAD as code: STEP, STL meshes, checks (see cad/README.md)
 ├── config/parameters.py
 ├── kinematics/leg_ik.py
 ├── controllers/              # preview control, DCM, whole-body control, QP solver

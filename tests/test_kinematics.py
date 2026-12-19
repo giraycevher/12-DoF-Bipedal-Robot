@@ -20,7 +20,7 @@ def test_ik_fk_round_trip_level_foot(left, drop, fwd):
     target = hc + np.array([0.0, -fwd, -drop])
     q = KIN.solve(target, left=left)
     got, R = KIN.ankle_center(q, left)
-    assert np.linalg.norm(got - target) < 1e-3          # < 1 mm (CAD tolerance ~0.4 mm)
+    assert np.linalg.norm(got - target) < 1e-3          # < 1 mm
     # sole level: foot orientation equals the level orientation
     ang = math.acos(np.clip((np.trace(R @ CFG.r_foot_level.T) - 1) / 2, -1, 1))
     assert ang < 1e-3

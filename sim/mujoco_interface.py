@@ -27,7 +27,7 @@ class MujocoRobot:
 
         if self.model.nu != len(cfg.joint_order):
             sys.exit(f"ERROR: model has {self.model.nu} actuators, expected "
-                     f"{len(cfg.joint_order)}. Run tools/build_model.py.")
+                     f"{len(cfg.joint_order)}. Run cad/build_mjcf.py.")
 
         self.qadr, self.ctrl_idx = [], []
         for name in cfg.joint_order:
@@ -53,7 +53,7 @@ class MujocoRobot:
         self.robot_mass = float(self.model.body_subtreemass[self.torso_id])
         if self.robot_mass < cfg.min_robot_mass:
             sys.exit("ERROR: robot mass is ~0. Placeholder inertials still present, "
-                     "run tools/build_model.py.")
+                     "run cad/build_mjcf.py.")
 
     def _id(self, objtype, name) -> int:
         return mujoco.mj_name2id(self.model, objtype, name)

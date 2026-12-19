@@ -1,0 +1,6 @@
+# Only needed to rebuild the CAD (cad/build_cad.py) and to run the
+# interference check (cad/check_interference.py). The simulation itself
+# needs only ../requirements.txt.
+cadquery>=2.4
+trimesh>=4.0
+manifold3d>=2.4
