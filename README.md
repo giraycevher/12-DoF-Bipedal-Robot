@@ -10,10 +10,10 @@ GO2B is a 12-DoF biped robot we built at TOBB ETÜ. The idea was to make a biped
 
 The main idea is simple: the heavy computation (ZMP preview control) is done offline before walking, and while walking only a light loop (LQR + DCM) corrects the errors.
 
-| Walking, ZMP preview + IK | 30 N push, DCM recovery | Rough terrain |
+| Walking, ZMP preview + IK | 15 N push, DCM recovery | Rough terrain |
 | :---: | :---: | :---: |
 | ![Walking](assets/ik_walk.gif) | ![Push recovery](assets/ik_push.gif) | ![Rough terrain](assets/rough_terrain_walk.gif) |
-| Square route, torque control (2× speed) | 10 N push, torque control | 180° turn |
+| Square route, torque control (2.5× speed) | 10 N push, torque control | 180° turn |
 | ![Square route](assets/wbc_square.gif) | ![WBC push](assets/wbc_push.gif) | ![Spin](assets/wbc_spin.gif) |
 
 Blue and orange marks are the planned footprints, yellow dots are the path of the center of mass.
@@ -73,7 +73,7 @@ cd 12-DoF-Bipedal-Robot
 pip install -r requirements.txt
 
 python main.py                               # walking on flat ground
-python main.py --push 30 --push-axis lat     # 30 N side push at t = 6 s
+python main.py --push 15 --push-axis lat     # 15 N side push at t = 6 s
 python main_wbc.py                           # whole-body torque control
 python main_wbc.py --route square            # also: turn, spin, side
 python main_terrain.py --rough 1.0           # rough terrain
@@ -100,9 +100,9 @@ All scripts have `--headless`, `--record FILE.mp4` and `--help`. Gains and limit
 
 ### Flat ground (`main.py`)
 
-Without disturbance the robot walks 0.72 m in 14 s. With a 30 N, 0.1 s side push it keeps walking when DCM is on, and falls with `--no-dcm`.
+Without disturbance the robot walks 0.72 m in 14 s. With a 15 N, 0.1 s side push it keeps walking when DCM is on, and falls with `--no-dcm`.
 
-| No push | 30 N side push |
+| No push | 15 N side push |
 | :---: | :---: |
 | ![Scenario 1 graph](assets/result1.png) | ![Scenario 2 graph](assets/result2.png) |
 
@@ -110,13 +110,13 @@ Without disturbance the robot walks 0.72 m in 14 s. With a 30 N, 0.1 s side push
 
 | Test | Result | CoM error (RMS / max) | Peak torque |
 | --- | --- | --- | --- |
-| Standing 6 s | stayed up | 0.9 / 1.8 mm | 6% |
-| 20 × 4 cm steps | walked 0.80 m | 3.0 / 4.7 mm | 35% |
-| 20 × 6 cm steps | walked 1.20 m | 3.3 / 5.1 mm | 35% |
-| 90° turn | heading error 0.0° | 2.8 / 4.7 mm | 35% |
-| 180° turn on the spot | heading error 0.1° | 2.5 / 4.7 mm | 35% |
-| Square route | back within 5 mm of the start | 3.0 / 4.7 mm | 35% |
-| Sideways and back | back within 5 mm | 2.7 / 5.2 mm | 39% |
+| Standing 6 s | stayed up | 0.5 / 1.1 mm | 2% |
+| 20 × 4 cm steps | walked 0.80 m | 3.9 / 5.8 mm | 30% |
+| 20 × 6 cm steps | walked 1.20 m | 4.5 / 6.8 mm | 30% |
+| 90° turn | heading error 0.0° | 3.7 / 5.9 mm | 30% |
+| 180° turn on the spot | heading error 0.2° | 3.3 / 5.8 mm | 30% |
+| Square route | back within 3 mm of the start | 3.9 / 5.8 mm | 31% |
+| Sideways and back | back within 2 mm | 3.4 / 6.9 mm | 35% |
 
 ### Push test
 
@@ -124,13 +124,13 @@ A 0.1 s side push is applied at 5 different moments of a step, and the table sho
 
 | Side push | 5 N | 10 N | 15 N | 20 N | 25 N | 30 N |
 | --- | --- | --- | --- | --- | --- | --- |
-| IK + servos + DCM (`main.py`) | 100% | 100% | 100% | 40% | 40% | 40% |
-| WBC with double support | 100% | 100% | 40% | 20% | 20% | 20% |
-| WBC without double support | 100% | 60% | 0% | 0% | 0% | 20% |
+| IK + servos + DCM (`main.py`) | 100% | 40% | 20% | 0% | 0% | 0% |
+| WBC with double support | 100% | 40% | 0% | 0% | 0% | 0% |
+| WBC without double support | 80% | 20% | 0% | 0% | 0% | 0% |
 
 ![Push benchmark](assets/push_benchmark.png)
 
-The double support phase makes a big difference for the WBC. But the simple position-controlled walker is still better against big side pushes. The WBC would need step timing adaptation for that.
+The robot weighs only 1.42 kg, so a 10 N push already changes its speed by 0.7 m/s. Both controllers keep walking after 10 N pushes at 2 of the 5 moments, and the double support phase still helps the WBC (100% vs 80% at 5 N). For bigger pushes the WBC would need step timing adaptation.
 
 ### Rough terrain (`main_terrain.py`)
 
@@ -140,9 +140,9 @@ The double support phase makes a big difference for the WBC. But the simple posi
 | --- | --- |
 | Flat, `--rough 0.3`, `--rough 0.6` | walked 0.68 m |
 | `--rough 1.0`, 6 terrains | 6 / 6 walked |
-| `--rough 1.5`, 3 terrains | 3 / 3 walked |
+| `--rough 1.5`, 3 terrains | 2 / 3 walked |
 | `--rough 2.0` | fell |
-| `--rough 1.0 --blind` (no height map) | walked 0.65 m |
+| `--rough 1.0 --blind` (no height map) | walked 0.59 m |
 
 ![Rough-terrain result](assets/rough_terrain_result.png)
 
@@ -154,13 +154,15 @@ The double support phase makes a big difference for the WBC. But the simple posi
 | Actuators | ST series serial bus servos (ST 3025) |
 | Sensors | MPU6050 IMU, FSR pads under the feet |
 
-![Prototype](assets/prototype.jpeg)
+The simulated robot is the CAD design in [`cad/`](cad/README.md): 69 parts, 1.42 kg.
+
+![CAD model](assets/model_views.png)
 
 ## Limitations and next steps
 
 - Only simulation, only MuJoCo. Actuator dynamics and sensor noise are not modeled in detail.
 - The terrain controller gets the ground height from the simulator.
-- The WBC falls after side pushes above 15 N. With a 0.36 s swing the capture point error grows about 13 times before the next step lands, and moving the foot alone was not enough.
+- Both controllers often fall after side pushes of 10 N and more. With a 0.36 s swing the capture point error grows about 14 times before the next step lands, and moving the foot alone was not enough.
 
 Next: step timing adaptation for the WBC, a real height map from sensors, actuator and sensor models, running the controller on the Teensy, and testing on the real robot.
 

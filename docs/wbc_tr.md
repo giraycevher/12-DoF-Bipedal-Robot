@@ -8,13 +8,13 @@ Robotun bu notta kullanılan sayıları (hepsi `main_wbc.py` çıktısından):
 
 | Büyüklük | Değer |
 |---|---|
-| Kütle m | 2.987 kg |
-| Ağırlık mg | 2.987 × 9.81 = 29.3 N |
-| Gövde kütle merkezi (CoM) yüksekliği z_c | 0.1906 m |
-| LIPM doğal frekansı ω = √(g / z_c) | √(9.81 / 0.1906) = 7.17 rad/s |
+| Kütle m | 1.422 kg |
+| Ağırlık mg | 1.422 × 9.81 = 13.95 N |
+| Gövde kütle merkezi (CoM) yüksekliği z_c | 0.1813 m |
+| LIPM doğal frekansı ω = √(g / z_c) | √(9.81 / 0.1813) = 7.36 rad/s |
 | Eklem sayısı | 12 (bacak başına 6) |
 | Motor tork sınırları | ±8 … ±15 Nm (`robot_walk.xml` içindeki forcerange) |
-| Taban ayak ölçüsü (bilek eklemine göre) | ileri −30 … +78 mm, yana ±46 mm |
+| Taban ayak ölçüsü (bilek eklemine göre) | ileri −32 … +78 mm, yana ±46 mm |
 
 ---
 
@@ -96,13 +96,13 @@ Robot iki ayağı üzerinde hareketsiz duruyor: `v̇ = 0`. (1) numaralı denklem
 dikey satırı yalnızca yerçekimini içerir:
 
 ```
-h_u,z = m g = 29.3 N
+h_u,z = m g = 13.95 N
 ```
 
 Her ayakta 4 köşe var, toplam 8 köşe. Ağırlık eşit paylaşılırsa:
 
 ```
-f_z (her köşe) = 29.3 / 8 = 3.66 N
+f_z (her köşe) = 13.95 / 8 = 1.74 N
 ```
 
 Kodda bu "eşit dağılım" tercihi `w_force_reg` ağırlığıyla küçük bir ceza
@@ -247,10 +247,10 @@ Coulomb sürtünmesi `‖f_t‖ ≤ μ f_z` bir konidir. Koni doğrusal olmadı�
  0 ≤ f_z ≤ f_z,maks
 ```
 
-**Sayısal örnek:** μ = 0.7, köşede `f_z = 3.66 N` ise yatay kuvvet her eksende
-en çok `0.7 × 3.66 = 2.56 N` olabilir. Tek ayakta duran robot için 4 köşenin
-toplamı `0.7 × 29.3 = 20.5 N` yatay kuvvet eder; bu da CoM'a en çok
-`20.5 / 2.987 = 6.9 m/s²` yatay ivme verebilir.
+**Sayısal örnek:** μ = 0.7, köşede `f_z = 1.74 N` ise yatay kuvvet her eksende
+en çok `0.7 × 1.74 = 1.22 N` olabilir. Tek ayakta duran robot için 4 köşenin
+toplamı `0.7 × 13.95 = 9.77 N` yatay kuvvet eder; bu da CoM'a en çok
+`9.77 / 1.422 = 6.9 m/s²` yatay ivme verebilir.
 
 ### 5.4 Tork sınırları, 12 satır
 
@@ -347,24 +347,24 @@ Dikey eksende ise sabit yükseklik için sıradan bir PD kullanılır.
 
 ### 6.4 Sayısal örnek
 
-ω = 7.17 rad/s, k = 10 (`dcm_k`). Robot yana itilmiş olsun:
+ω = 7.36 rad/s, k = 10 (`dcm_k`). Robot yana itilmiş olsun:
 
 - DCM hatası `ξ − ξ_ref = 10 mm`
 - CoM hatası `c − c_ref = 5 mm`
 - CoM, plandaki ZMP'nin 20 mm yanında: `c − p_ref = 20 mm`
 
 ```
-1 + k/ω   = 1 + 10 / 7.17       = 2.39
-p* − p_ref = 2.39 × 10 + (4 / 51.4) × 5
-           = 23.9 + 0.39         = 24.3 mm
-c − p*    = 20 − 24.3            = −4.3 mm
-a*        = 51.4 × (−0.0043)     = −0.22 m/s²
+1 + k/ω   = 1 + 10 / 7.36       = 2.36
+p* − p_ref = 2.36 × 10 + (4 / 54.1) × 5
+           = 23.6 + 0.37         = 24.0 mm
+c − p*    = 20 − 24.0            = −4.0 mm
+a*        = 54.1 × (−0.0040)     = −0.22 m/s²
 ```
 
 Denetleyici ZMP'yi itme yönüne, CoM'un da ötesine kaydırır. Böylece CoM
 geri döner (ivme negatif). Ayak tabanı yana ±46 mm olduğundan, kenar payı
 düşüldükten sonra ZMP ayak merkezinden en çok 38 mm uzaklaşabilir. Bu örnekte
-24.3 mm sınırın içinde kalır, sıkıştırma gerekmez.
+24.0 mm sınırın içinde kalır, sıkıştırma gerekmez.
 
 ---
 
@@ -435,15 +435,16 @@ Bölüm 10'daki çift destekli planlayıcıyla:
 
 | Senaryo | Sonuç | Gerçek CoM izleme hatası (RMS / maks) | En yüksek tork kullanımı |
 |---|---|---|---|
-| Ayakta durma, 6 s (`--stand`) | Ayakta kaldı | 0.9 / 1.8 mm | %6 |
-| 20 adım × 4 cm, 0.45 s/adım | 0.80 m yürüdü (plan 0.80 m) | 3.0 / 4.7 mm | %35 |
-| 20 adım × 6 cm (`--step-len 0.06`) | 1.20 m yürüdü (plan 1.20 m) | 3.3 / 5.1 mm | %35 |
-| `--route turn` (90° sola) | Yön hatası 0.0°, bitiş noktası 5 mm içinde | 2.8 / 4.7 mm | %35 |
-| `--route spin` (yerinde 180°) | Yön hatası 0.1° | 2.5 / 4.7 mm | %35 |
-| `--route side` (yana gidip gelme) | Başlangıca 5 mm içinde döndü | 2.7 / 5.2 mm | %39 |
+| Ayakta durma, 6 s (`--stand`) | Ayakta kaldı | 0.5 / 1.1 mm | %2 |
+| 20 adım × 4 cm, 0.45 s/adım | 0.80 m yürüdü (plan 0.80 m) | 3.9 / 5.8 mm | %30 |
+| 20 adım × 6 cm (`--step-len 0.06`) | 1.20 m yürüdü (plan 1.20 m) | 4.5 / 6.8 mm | %30 |
+| `--route turn` (90° sola) | Yön hatası 0.0°, bitiş noktası 5 mm içinde | 3.7 / 5.9 mm | %30 |
+| `--route spin` (yerinde 180°) | Yön hatası 0.2° | 3.3 / 5.8 mm | %30 |
+| `--route square` (kare rota) | Yön hatası 0.6°, başlangıca 5 mm içinde döndü | 3.9 / 5.8 mm | %31 |
+| `--route side` (yana gidip gelme) | Başlangıca 5 mm içinde döndü | 3.4 / 6.9 mm | %35 |
 
-Çift destek eklenmeden önce düz yürüyüşte izleme hatası 6.7 / 12.6 mm idi;
-destek ayağı artık bir anda değişmediği için hata yarıdan aza indi.
+Çift destek, destek ayağının bir anda değişmesini önler; bu sayede izleme
+hatası birkaç milimetrede kalır.
 
 QP ortalama yaklaşık 1 ms'de çözülür ve normal yürüyüşte hiçbir çözüm
 yineleme sınırına (200) takılmaz.
@@ -457,32 +458,34 @@ var (toplam 180 deneme).
 
 | Yan itme | 5 N | 10 N | 15 N | 20 N | 25 N | 30 N |
 |---|---|---|---|---|---|---|
-| IK + servolar + DCM adımı (`main.py`) | %100 | %100 | %100 | %40 | %40 | %40 |
-| WBC + çift destek (`main_wbc.py`) | %100 | %100 | %40 | %20 | %20 | %20 |
-| WBC, çift destek yok (`--ds-ratio 0`) | %100 | %60 | %0 | %0 | %0 | %20 |
+| IK + servolar + DCM adımı (`main.py`) | %100 | %40 | %20 | %0 | %0 | %0 |
+| WBC + çift destek (`main_wbc.py`) | %100 | %40 | %0 | %0 | %0 | %0 |
+| WBC, çift destek yok (`--ds-ratio 0`) | %80 | %20 | %0 | %0 | %0 | %0 |
 
-İleri itmede üçü de 10 N'da yürümeye devam eder, 15 N'dan itibaren düşer.
+İleri itmede üçü de 5 N'da yürümeye devam eder, 10 N'dan itibaren düşer.
+Robot hafif (1.42 kg) olduğu için küçük bir itme bile büyük bir hız değişimi verir
+(aşağıdaki hesap).
 
 **Neden adımın anı bu kadar önemli?** İtmenin verdiği hız değişimi
-Δv = F·Δt / m'dir. 15 N için Δv = 15 · 0.1 / 2.987 = 0.50 m/s, DCM'deki sıçrama
-Δξ = Δv / ω = 0.50 / 7.17 = 70 mm. İtme çift destekte gelirse ZMP iki ayağın
+Δv = F·Δt / m'dir. 15 N için Δv = 15 · 0.1 / 1.422 = 1.05 m/s, DCM'deki sıçrama
+Δξ = Δv / ω = 1.05 / 7.36 = 143 mm. İtme çift destekte gelirse ZMP iki ayağın
 arasında her yere konabilir (Bölüm 10.1) ve bu hata hemen sönümlenir. Salınımın
 başında gelirse ZMP 0.36 s boyunca tek ayağın içinde kalmak zorundadır; bilek
 (ayak kenarına kadar ZMP kaydırma) yetmeyen hata kısmı bu sürede e^(ω·0.36) =
-e^(2.58) ≈ 13 katına çıkar.
+e^(2.65) ≈ 14 katına çıkar.
 
 ### 9.2 Sınırlar (dürüst değerlendirme)
 
-- **15 N üstündeki yan itmelerde IK yürüyüşü hâlâ daha dayanıklı.** Çift
-  destek WBC'yi 10 N'da her anda dayanıklı yaptı (öncesinde %60), ama 15 N'da
-  %40'ta kaldı. Konum kontrollü yürüyüşün neden daha dayanıklı olduğu
+- **Hafif robot küçük itmelerde bile zorlanıyor.** 10 N yan itmede iki
+  kontrolcü de 5 denemenin 2'sinde yürümeye devam ediyor; 15 N'da IK yürüyüşü
+  %20, WBC %0. Konum kontrollü yürüyüşün neden biraz daha dayanıklı olduğu
   ölçülmedi; muhtemel açıklama, robotu katı bir cisim gibi tuttuğu için ayak
   kenarı üzerinde biraz yatması ve salınan ayağın kendiliğinden daha geniş
   basmasıdır.
 - **Adım yeri düzeltmesi tek başına yardımcı olmadı.** DCM hatasını inişe kadar
   öngören (e·e^(ω t_kalan)) ve salınan ayağı ±6 cm yan, ±8 cm ileri kaydıran bir
   düzeltici ikinci kez denendi. 10–25 N arasında sonuçlar ölçüm gürültüsü
-  içinde kaldığı için eklenmedi: 0.36 s'lik salınımda hata 13 kat büyüdüğünden
+  içinde kaldığı için eklenmedi: 0.36 s'lik salınımda hata yaklaşık 14 kat büyüdüğünden
   gereken kaydırma sınırı hızla aşıyor.
 - **Görüntüleyici penceresi** denenmedi; testler ve video kaydı (`--record`)
   `--headless` modda çalıştırıldı.
@@ -661,9 +664,9 @@ yine dönmeden önceki yerindedir.
 ### 10.6 Ölçülen sonuçlar
 
 Rota sonuçları Bölüm 9'daki tabloda, itme sonuçları Bölüm 9.1'de. Kısaca:
-robot planlanan yönü 0.1°–0.5° içinde tutar, kapalı rotaların sonunda
-başlangıç noktasına 5 mm içinde döner, ve 10 N yan itmeye adımın her anında
-dayanır (çift destek olmadan bu oran %60 idi).
+robot planlanan yönü 0.6° içinde tutar, kapalı rotaların sonunda başlangıç
+noktasına 5 mm içinde döner. 10 N yan itmede adımın 5 anının 2'sinde yürümeye
+devam eder (çift destek olmadan 1'inde).
 
 ---
 
