@@ -117,7 +117,7 @@ def main():
         for p in by_body[name]:
             sub(body_el, "geom", name=p["name"], class_="visual", mesh=p["name"],
                 material=mats[p["material"]])
-            if p["name"].endswith("sole_pad"):
+            if "_sole_pad_" in p["name"]:
                 sub(body_el, "geom", name=p["name"] + "_col", class_="collision",
                     mesh=p["name"])
 
@@ -138,9 +138,10 @@ def main():
             parent = el
         # touch-sensor box around the sole, in the foot frame
         Rf, pf = frames[f"{side}_foot"]
-        pad = [p for p in by_body[f"{side}_foot"] if p["name"].endswith("sole_pad")][0]
+        pads = [p for p in by_body[f"{side}_foot"] if "_sole_pad_" in p["name"]]
         import trimesh
-        v = trimesh.load(os.path.join(ROOT, "assets", "meshes", pad["name"] + ".stl")).vertices
+        v = np.vstack([trimesh.load(os.path.join(ROOT, "assets", "meshes",
+                                                 p["name"] + ".stl")).vertices for p in pads])
         w = v @ Rf.T + pf
         lo_w, hi_w = w.min(0), w.max(0)
         lo_w[2] -= 0.004

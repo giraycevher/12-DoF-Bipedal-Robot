@@ -66,6 +66,8 @@ SOLE_T = 4.0
 SOLE_FRONT = 53.0   # sole extends this far in front of the ankle centre (-Y)
 SOLE_BACK = 57.0    # ... and this far behind it (+Y)
 SOLE_HALF_W = 46.0
+PAD_W = 22.0         # rubber corner pads, lateral size
+PAD_L = 26.0         # rubber corner pads, fore-aft size
 
 # ---------------------------------------------------------------- torso
 TORSO_HALF_W = 100.0

@@ -45,7 +45,10 @@
     <mesh name="left_ankle_roll_servo" file="left_ankle_roll_servo.stl" />
     <mesh name="left_ankle_roll_horn" file="left_ankle_roll_horn.stl" />
     <mesh name="left_sole" file="left_sole.stl" />
-    <mesh name="left_sole_pad" file="left_sole_pad.stl" />
+    <mesh name="left_sole_pad_front_out" file="left_sole_pad_front_out.stl" />
+    <mesh name="left_sole_pad_front_in" file="left_sole_pad_front_in.stl" />
+    <mesh name="left_sole_pad_back_out" file="left_sole_pad_back_out.stl" />
+    <mesh name="left_sole_pad_back_in" file="left_sole_pad_back_in.stl" />
     <mesh name="left_ankle_seat" file="left_ankle_seat.stl" />
     <mesh name="right_hip_yaw_servo" file="right_hip_yaw_servo.stl" />
     <mesh name="right_hip_yaw_horn" file="right_hip_yaw_horn.stl" />
@@ -65,7 +68,10 @@
     <mesh name="right_ankle_roll_servo" file="right_ankle_roll_servo.stl" />
     <mesh name="right_ankle_roll_horn" file="right_ankle_roll_horn.stl" />
     <mesh name="right_sole" file="right_sole.stl" />
-    <mesh name="right_sole_pad" file="right_sole_pad.stl" />
+    <mesh name="right_sole_pad_front_out" file="right_sole_pad_front_out.stl" />
+    <mesh name="right_sole_pad_front_in" file="right_sole_pad_front_in.stl" />
+    <mesh name="right_sole_pad_back_out" file="right_sole_pad_back_out.stl" />
+    <mesh name="right_sole_pad_back_in" file="right_sole_pad_back_in.stl" />
     <mesh name="right_ankle_seat" file="right_ankle_seat.stl" />
     <mesh name="pelvis_plate" file="pelvis_plate.stl" />
     <mesh name="mid_plate" file="mid_plate.stl" />
@@ -120,11 +126,17 @@
                 <geom name="left_ankle_roll_horn" class="visual" mesh="left_ankle_roll_horn" material="mat_horn" />
                 <body name="left_foot" pos="-1.35932e-05 0.0245116 -0.0181133" quat="0.707107 -0.707107 0 0">
                   <joint name="left_ankle_roll" type="hinge" axis="0 0 1" range="-0.8 0.8" />
-                  <inertial pos="-0.02755014 3.175533e-18 0.003091929" mass="0.0964816" fullinertia="8.31082e-05 0.000108195 7.29247e-05 -4.81466e-21 -2.58911e-05 -9.81582e-21" />
+                  <inertial pos="-0.02456297 3.884791e-18 0.005762951" mass="0.0873673" fullinertia="6.43983e-05 8.62294e-05 5.96744e-05 -3.17255e-21 -1.8512e-05 -7.51144e-21" />
                   <geom name="left_ankle_roll_servo" class="visual" mesh="left_ankle_roll_servo" material="mat_servo" />
                   <geom name="left_sole" class="visual" mesh="left_sole" material="mat_pla" />
-                  <geom name="left_sole_pad" class="visual" mesh="left_sole_pad" material="mat_rubber" />
-                  <geom name="left_sole_pad_col" class="collision" mesh="left_sole_pad" />
+                  <geom name="left_sole_pad_front_out" class="visual" mesh="left_sole_pad_front_out" material="mat_rubber" />
+                  <geom name="left_sole_pad_front_out_col" class="collision" mesh="left_sole_pad_front_out" />
+                  <geom name="left_sole_pad_front_in" class="visual" mesh="left_sole_pad_front_in" material="mat_rubber" />
+                  <geom name="left_sole_pad_front_in_col" class="collision" mesh="left_sole_pad_front_in" />
+                  <geom name="left_sole_pad_back_out" class="visual" mesh="left_sole_pad_back_out" material="mat_rubber" />
+                  <geom name="left_sole_pad_back_out_col" class="collision" mesh="left_sole_pad_back_out" />
+                  <geom name="left_sole_pad_back_in" class="visual" mesh="left_sole_pad_back_in" material="mat_rubber" />
+                  <geom name="left_sole_pad_back_in_col" class="collision" mesh="left_sole_pad_back_in" />
                   <geom name="left_ankle_seat" class="visual" mesh="left_ankle_seat" material="mat_pla" />
                   <site name="left_foot_site" type="box" pos="-0.053184 3.8806e-18 -0.022512" size="0.0075 0.046 0.055" rgba="1 0 0 0" />
                 </body>
@@ -165,11 +177,17 @@
                 <geom name="right_ankle_roll_horn" class="visual" mesh="right_ankle_roll_horn" material="mat_horn" />
                 <body name="right_foot" pos="-1.35932e-05 0.0245116 -0.0181133" quat="0.707107 -0.707107 0 0">
                   <joint name="right_ankle_roll" type="hinge" axis="0 0 1" range="-0.8 0.8" />
-                  <inertial pos="-0.02755014 1.455719e-17 0.003091929" mass="0.0964816" fullinertia="8.31082e-05 0.000108195 7.29247e-05 -3.73478e-21 -2.58911e-05 -8.40823e-21" />
+                  <inertial pos="-0.02456297 1.551724e-17 0.005762951" mass="0.0873673" fullinertia="6.43983e-05 8.62294e-05 5.96744e-05 -8.22136e-22 -1.8512e-05 -5.46935e-21" />
                   <geom name="right_ankle_roll_servo" class="visual" mesh="right_ankle_roll_servo" material="mat_servo" />
                   <geom name="right_sole" class="visual" mesh="right_sole" material="mat_pla" />
-                  <geom name="right_sole_pad" class="visual" mesh="right_sole_pad" material="mat_rubber" />
-                  <geom name="right_sole_pad_col" class="collision" mesh="right_sole_pad" />
+                  <geom name="right_sole_pad_front_out" class="visual" mesh="right_sole_pad_front_out" material="mat_rubber" />
+                  <geom name="right_sole_pad_front_out_col" class="collision" mesh="right_sole_pad_front_out" />
+                  <geom name="right_sole_pad_front_in" class="visual" mesh="right_sole_pad_front_in" material="mat_rubber" />
+                  <geom name="right_sole_pad_front_in_col" class="collision" mesh="right_sole_pad_front_in" />
+                  <geom name="right_sole_pad_back_out" class="visual" mesh="right_sole_pad_back_out" material="mat_rubber" />
+                  <geom name="right_sole_pad_back_out_col" class="collision" mesh="right_sole_pad_back_out" />
+                  <geom name="right_sole_pad_back_in" class="visual" mesh="right_sole_pad_back_in" material="mat_rubber" />
+                  <geom name="right_sole_pad_back_in_col" class="collision" mesh="right_sole_pad_back_in" />
                   <geom name="right_ankle_seat" class="visual" mesh="right_ankle_seat" material="mat_pla" />
                   <site name="right_foot_site" type="box" pos="-0.053184 3.8806e-18 -0.022512" size="0.0075 0.046 0.055" rgba="1 0 0 0" />
                 </body>

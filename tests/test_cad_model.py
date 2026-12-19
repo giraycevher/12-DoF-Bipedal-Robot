@@ -39,12 +39,13 @@ def test_legs_have_the_same_parts_and_masses():
         assert abs(left[k] - right[k]) < 1e-9, k
 
 
-def test_feet_collide_only_through_the_sole_pads(model):
+def test_feet_collide_only_through_the_rubber_pads(model):
     for side in ("left", "right"):
         foot = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, f"{side}_foot")
-        colliding = [model.geom(g).name for g in range(model.ngeom)
-                     if model.geom_bodyid[g] == foot and model.geom_contype[g]]
-        assert colliding == [f"{side}_sole_pad_col"]
+        colliding = sorted(model.geom(g).name for g in range(model.ngeom)
+                           if model.geom_bodyid[g] == foot and model.geom_contype[g])
+        assert colliding == sorted(f"{side}_sole_pad_{fb}_{io}_col"
+                                   for fb in ("front", "back") for io in ("in", "out"))
 
 
 def test_no_parts_overlap_in_the_zero_pose():

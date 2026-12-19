@@ -270,10 +270,16 @@ def build_leg(side):
         for cy in (ya - 32, ya + 2):
             sole = cut(sole, box(cx - 9, cx + 9, cy - 12, cy + 12, P.SOLE_Z0, z_top + 1))
     add(b("sole"), b("foot"), "pla", sole)
-    pad = box(x0, x1, y0, y1, P.SOLE_Z0, P.SOLE_Z0 + rubber_t)
-    pad = pad.fillet(6.0, [e for e in pad.Edges()
-                           if abs(e.Center().z - (P.SOLE_Z0 + rubber_t / 2)) < 1e-6])
-    add(b("sole_pad"), b("foot"), "rubber", pad)
+    # four rubber pads under the sole corners; each is its own collision
+    # geom, so the foot rests on four small patches instead of one big plate
+    pw, pl = P.PAD_W, P.PAD_L
+    for fb, (ya0, ya1) in (("front", (y0, y0 + pl)), ("back", (y1 - pl, y1))):
+        for io, (xa0, xa1) in (("out", (x1 - pw, x1) if s > 0 else (x0, x0 + pw)),
+                               ("in", (x0, x0 + pw) if s > 0 else (x1 - pw, x1))):
+            pad = box(xa0, xa1, ya0, ya1, P.SOLE_Z0, P.SOLE_Z0 + rubber_t)
+            pad = pad.fillet(6.0, [e for e in pad.Edges()
+                                   if abs(e.Center().z - (P.SOLE_Z0 + rubber_t / 2)) < 1e-6])
+            add(b(f"sole_pad_{fb}_{io}"), b("foot"), "rubber", pad)
 
     y_case0 = ya + P.ROLL_FACE + P.CASE_FRONT
     y_case1 = ya + P.ROLL_FACE + P.CASE_BACK
