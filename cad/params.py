@@ -70,8 +70,14 @@ PAD_W = 22.0         # rubber corner pads, lateral size
 PAD_L = 26.0         # rubber corner pads, fore-aft size
 
 # ---------------------------------------------------------------- torso
-TORSO_HALF_W = 100.0
-TORSO_Y = (37.9, 97.9)
+TORSO_HALF_W = 98.0
+TORSO_Y = (34.0, 102.0)     # pod front (faces -Y) and back
+POD_TOP = 356.0             # top of the pod
+POD_WALL = 2.5
+POD_R_SIDE = 26.0           # plan radius of the pod's vertical edges
+POD_R_TOP = 22.0            # radius of the pod's top edges
+VISOR_Z = (318.0, 338.0)    # smoked band across the front
+HANDLE_R = 36.0             # outer radius of the carry handle arch
 PELVIS_Z = 270.0            # underside of the pelvis plate
 YAW_HORN_FACE_Z = 266.5     # yaw horn face (the yaw link plate hangs below it)
 
@@ -86,3 +92,9 @@ BATTERY = dict(size=(105.0, 34.0, 25.0), mass=0.185)   # 3S 2200 mAh LiPo
 ELECTRONICS_MASS = 0.080    # Teensy 4.1, carrier board, IMU, regulator
 BATTERY_Y = 67.9    # battery centre (Y); moves the CoM fore and aft
 PCB_Y = 67.9
+
+# ---------------------------------------------------------------- foot shape
+TOE_R = 20.0        # plan radius of the two toe corners
+HEEL_R = 10.0       # plan radius of the two heel corners
+ARCH_R = 50.0       # inner-edge arch: radius ...
+ARCH_DEPTH = 6.0    # ... and depth at its deepest point

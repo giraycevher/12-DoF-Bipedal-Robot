@@ -94,13 +94,14 @@ def main():
     sub(asset, "material", name="groundplane", texture="groundplane", texuniform="true",
         texrepeat="5 5", reflectance="0.2")
     mats = {}
+    glossy = ("frame", "horn", "visor", "accent")
     for p in parts:
-        key = p["material"]
+        key = p.get("finish", p["material"])
         if key not in mats:
             mats[key] = f"mat_{key}"
-            spec = "0.6" if key in ("aluminium", "horn") else "0.2"
+            spec = "0.6" if key in glossy else "0.2"
             sub(asset, "material", name=mats[key], rgba=fmt(p["rgba"], 3), specular=spec,
-                shininess="0.4" if key in ("aluminium", "horn") else "0.1")
+                shininess="0.5" if key in glossy else "0.1")
     for p in parts:
         sub(asset, "mesh", name=p["name"], file=p["name"] + ".stl")
 
@@ -116,7 +117,7 @@ def main():
                              inert[0, 1], inert[0, 2], inert[1, 2]], 6))
         for p in by_body[name]:
             sub(body_el, "geom", name=p["name"], class_="visual", mesh=p["name"],
-                material=mats[p["material"]])
+                material=mats[p.get("finish", p["material"])])
             if "_sole_pad_" in p["name"]:
                 sub(body_el, "geom", name=p["name"] + "_col", class_="collision",
                     mesh=p["name"])

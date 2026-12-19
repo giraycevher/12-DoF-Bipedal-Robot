@@ -43,7 +43,7 @@ def main():
     opt.sitegroup[:] = 0
     torso = d.xpos[m.body("torso").id]
     views = []
-    for az, el in ((-90, -8), (0, -8), (-135, -25), (-50, -60)):
+    for az, el in ((90, -8), (0, -8), (125, -22), (50, -55)):
         cam = mujoco.MjvCamera()
         cam.lookat[:] = torso - [0.0, 0.0, 0.12]
         cam.distance, cam.azimuth, cam.elevation = 0.62, az, el

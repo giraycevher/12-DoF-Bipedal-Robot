@@ -20,7 +20,7 @@ python cad/check_interference.py   # no parts inside each other, joint ranges ar
 | --- | --- |
 | `params.py` | All dimensions: joint axes, servo case, brackets, foot, torso, densities |
 | `frames.py` | MuJoCo body frames, the same as `kinematics/leg_ik.py` |
-| `build_cad.py` | The 52 parts, the mirror check and the export |
+| `build_cad.py` | The 69 parts, the mirror check and the export |
 | `build_mjcf.py` | Writes `robot_walk.xml`: one mesh geom per part, inertia summed from the parts |
 | `check_interference.py` | Mesh boolean checks on the exact simulation meshes |
 | `step/go2b_assembly.step` | Whole robot, coloured, for any CAD program |
@@ -29,12 +29,14 @@ python cad/check_interference.py   # no parts inside each other, joint ranges ar
 ## Design
 
 - 12 serial bus servos (ST/STS 3xxx size case, 45.2 × 24.7 × 32.5 mm).
-- 2.5 mm aluminium brackets: U-shaped thigh and shank links that hold the servo on the horn side and on the idler side.
-- PLA torso with the battery (3S 2200 mAh) and the control board inside, PLA feet with four 1 mm rubber pads under the sole corners. Only the rubber pads collide with the ground.
+- Torso: a rounded white pod on a graphite base, with a smoked face band and a teal light strip in front, an arched carry handle on top and cooling slots at the back. The battery (3S 2200 mAh) sits on a mid plate and the control board on a deck above it.
+- Legs: 2.5 mm graphite anodised aluminium side plates with a bone profile (round lobes at the joints, a narrow waist, a teardrop cut-out), holding each servo on the horn side and on the idler side.
+- White curved covers on the thighs and shins, and teal caps over the hip, knee and ankle axes. The covers sit outside the circles that the servo cases sweep, so they do not limit any joint.
+- Feet: graphite sole with a round toe, a tighter heel and an arch on the inner edge, a teal toe cap, and four 1 mm rubber pads under the sole corners. Only the rubber pads collide with the ground.
 - The right leg is built by the same code as the left one and is checked to be its exact mirror image.
 - The joint axes are the kinematic skeleton of the controllers (`kinematics/leg_ik.py`), so the IK did not change.
 
-Total mass 1.39 kg: servos 0.67 kg (+0.05 kg horns), aluminium 0.22 kg, PLA 0.18 kg, battery 0.19 kg, board 0.08 kg, rubber 0.005 kg.
+Total mass 1.42 kg: servos 0.67 kg (+0.05 kg horns), aluminium 0.21 kg, PLA 0.22 kg, battery 0.19 kg, board 0.08 kg, rubber 0.005 kg.
 
 Joint ranges in which no part runs into another (`config/parameters.py`):
 
